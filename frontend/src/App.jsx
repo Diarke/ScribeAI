@@ -5,7 +5,9 @@ import Register from "@/pages/Register"
 import Dashboard from "@/pages/Dashboard"
 import CrmSetup from "@/pages/CrmSetup"
 import Upload from "@/pages/Upload"
+import ClientDetail from "@/pages/ClientDetail"
 import CallDetail from "@/pages/CallDetail"
+import AppLayout from "@/components/AppLayout"
 
 function App() {
   return (
@@ -13,10 +15,13 @@ function App() {
       <Route path="/" element={<Landing />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
-      <Route path="/dashboard" element={<Dashboard />} />
-      <Route path="/crm-setup" element={<CrmSetup />} />
-      <Route path="/upload" element={<Upload />} />
-      <Route path="/calls/:id" element={<CallDetail />} />
+      <Route element={<AppLayout />}>
+        <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/crm-setup" element={<CrmSetup />} />
+        <Route path="/upload" element={<Upload />} />
+        <Route path="/clients/:id" element={<ClientDetail />} />
+        <Route path="/calls/:id" element={<CallDetail />} />
+      </Route>
     </Routes>
   )
 }

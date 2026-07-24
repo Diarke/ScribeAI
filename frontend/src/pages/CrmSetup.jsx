@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { useNavigate } from "react-router-dom"
-import { ArrowLeft, Check } from "lucide-react"
+import { Check } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -10,6 +10,7 @@ import {
   CardDescription,
   CardContent,
 } from "@/components/ui/card"
+import PageHeader from "@/components/PageHeader"
 
 const crms = [
   {
@@ -35,15 +36,10 @@ export default function CrmSetup() {
   }
 
   return (
-    <div className="min-h-screen">
-      <header className="flex items-center border-b px-8 py-5">
-        <Button variant="outline" size="sm" onClick={() => navigate(-1)}>
-          <ArrowLeft className="size-4" />
-          Назад
-        </Button>
-      </header>
+    <>
+      <PageHeader items={[{ label: "Подключение CRM" }]} />
 
-      <main className="mx-auto max-w-3xl px-6 py-12">
+      <main className="mx-auto w-full max-w-4xl px-6 py-12">
         <h1 className="mb-8 text-center text-2xl font-semibold tracking-tight">
           Подключите вашу CRM
         </h1>
@@ -53,7 +49,7 @@ export default function CrmSetup() {
             const isConnected = Boolean(connected[crm.id])
 
             return (
-              <Card key={crm.id}>
+              <Card key={crm.id} className="flex h-full flex-col">
                 <CardHeader>
                   <div className="flex items-center justify-between">
                     <CardTitle>{crm.name}</CardTitle>
@@ -66,7 +62,7 @@ export default function CrmSetup() {
                   </div>
                   <CardDescription>{crm.description}</CardDescription>
                 </CardHeader>
-                <CardContent>
+                <CardContent className="mt-auto">
                   <Button
                     className="w-full"
                     variant={isConnected ? "outline" : "default"}
@@ -90,6 +86,6 @@ export default function CrmSetup() {
           Продолжить
         </Button>
       </main>
-    </div>
+    </>
   )
 }
