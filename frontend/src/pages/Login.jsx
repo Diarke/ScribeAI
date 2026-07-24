@@ -1,4 +1,5 @@
 import { Link, useNavigate } from "react-router-dom"
+import { ArrowLeft } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -19,7 +20,16 @@ export default function Login() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-6 bg-secondary/40 px-6">
+    <div className="relative flex min-h-screen flex-col items-center justify-center gap-6 bg-secondary/40 px-6">
+      <button
+        type="button"
+        onClick={() => navigate(-1)}
+        className="absolute left-6 top-6 flex items-center gap-1.5 text-sm text-slate-500 transition-colors hover:text-slate-800"
+      >
+        <ArrowLeft className="size-4" />
+        Назад
+      </button>
+
       <span className="text-xl font-semibold tracking-tight">ScribeAI</span>
 
       <Card className="w-full max-w-sm">

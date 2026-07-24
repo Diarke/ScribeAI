@@ -62,7 +62,7 @@ export default function Upload() {
             className={cn(
               "flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed px-6 py-12 text-center transition-colors",
               isDragging
-                ? "border-primary bg-accent"
+                ? "border-primary bg-indigo-50"
                 : "border-input hover:bg-accent/50"
             )}
           >

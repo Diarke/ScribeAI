@@ -105,7 +105,7 @@ export default function CallDetail() {
                     className={cn(
                       "flex w-full gap-3 rounded-md px-3 py-2 text-left text-sm transition-colors",
                       activeLine === index
-                        ? "bg-accent"
+                        ? "bg-indigo-50"
                         : "hover:bg-accent/50"
                     )}
                   >
@@ -207,7 +207,7 @@ export default function CallDetail() {
       <Dialog open={crmDialogOpen} onOpenChange={setCrmDialogOpen}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
-            <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-500/15">
+            <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-emerald-50 dark:bg-emerald-500/15">
               <CheckCircle2 className="size-6 text-emerald-600 dark:text-emerald-400" />
             </div>
             <DialogTitle className="text-center">Отправлено в amoCRM</DialogTitle>
