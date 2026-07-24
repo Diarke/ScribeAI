@@ -33,8 +33,8 @@ import {
 
 const navItems = [
   { label: "Звонки", icon: Phone, to: "/dashboard" },
-  { label: "Аналитика", icon: BarChart3 },
-  { label: "Настройки", icon: Settings },
+  { label: "Аналитика", icon: BarChart3, to: "/analytics" },
+  { label: "Настройки", icon: Settings, to: "/settings" },
   { label: "Подключение CRM", icon: Plug, to: "/crm-setup" },
 ]
 

@@ -8,6 +8,8 @@ import Upload from "@/pages/Upload"
 import ClientDetail from "@/pages/ClientDetail"
 import CallDetail from "@/pages/CallDetail"
 import Profile from "@/pages/Profile"
+import Analytics from "@/pages/Analytics"
+import Settings from "@/pages/Settings"
 import AppLayout from "@/components/AppLayout"
 
 function App() {
@@ -23,6 +25,8 @@ function App() {
         <Route path="/clients/:id" element={<ClientDetail />} />
         <Route path="/calls/:id" element={<CallDetail />} />
         <Route path="/profile" element={<Profile />} />
+        <Route path="/analytics" element={<Analytics />} />
+        <Route path="/settings" element={<Settings />} />
       </Route>
     </Routes>
   )
