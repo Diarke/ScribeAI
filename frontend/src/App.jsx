@@ -1,0 +1,24 @@
+import { Routes, Route } from "react-router-dom"
+import Landing from "@/pages/Landing"
+import Login from "@/pages/Login"
+import Register from "@/pages/Register"
+import Dashboard from "@/pages/Dashboard"
+import CrmSetup from "@/pages/CrmSetup"
+import Upload from "@/pages/Upload"
+import CallDetail from "@/pages/CallDetail"
+
+function App() {
+  return (
+    <Routes>
+      <Route path="/" element={<Landing />} />
+      <Route path="/login" element={<Login />} />
+      <Route path="/register" element={<Register />} />
+      <Route path="/dashboard" element={<Dashboard />} />
+      <Route path="/crm-setup" element={<CrmSetup />} />
+      <Route path="/upload" element={<Upload />} />
+      <Route path="/calls/:id" element={<CallDetail />} />
+    </Routes>
+  )
+}
+
+export default App
