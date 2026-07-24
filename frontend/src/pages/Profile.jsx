@@ -1,5 +1,5 @@
 import { useRef, useState } from "react"
-import { Camera, Check, KeyRound } from "lucide-react"
+import { Camera, KeyRound, Pencil } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -14,7 +14,6 @@ import {
   DialogClose,
 } from "@/components/ui/dialog"
 import PageHeader from "@/components/PageHeader"
-import CrmConnectionCards from "@/components/CrmConnectionCards"
 
 function getInitials(name) {
   return name
@@ -25,23 +24,11 @@ function getInitials(name) {
     .toUpperCase()
 }
 
-function ProfileField({ id, label, type = "text", value, onChange, saved, onSave }) {
+function ProfileFieldDisplay({ label, value }) {
   return (
-    <div className="flex flex-col gap-2">
-      <Label htmlFor={id}>{label}</Label>
-      <div className="flex gap-2">
-        <Input id={id} type={type} value={value} onChange={onChange} />
-        <Button type="button" variant="outline" onClick={onSave} className="shrink-0">
-          {saved ? (
-            <>
-              <Check className="size-4 text-emerald-600" />
-              Сохранено
-            </>
-          ) : (
-            "Сохранить"
-          )}
-        </Button>
-      </div>
+    <div className="flex flex-col gap-1">
+      <span className="text-sm text-muted-foreground">{label}</span>
+      <span className="text-sm text-slate-800">{value}</span>
     </div>
   )
 }
@@ -54,9 +41,13 @@ export default function Profile() {
   const [email, setEmail] = useState("aigerim@company.kz")
   const [company, setCompany] = useState("ScribeAI")
   const [phone, setPhone] = useState("+7 701 234 5678")
-  const [savedField, setSavedField] = useState(null)
 
-  const [crmConnected, setCrmConnected] = useState({ amocrm: true })
+  const [isEditingPersonalInfo, setIsEditingPersonalInfo] = useState(false)
+  const [draftName, setDraftName] = useState(name)
+  const [draftEmail, setDraftEmail] = useState(email)
+  const [draftCompany, setDraftCompany] = useState(company)
+  const [draftPhone, setDraftPhone] = useState(phone)
+
   const [passwordDialogOpen, setPasswordDialogOpen] = useState(false)
   const [oldPassword, setOldPassword] = useState("")
   const [newPassword, setNewPassword] = useState("")
@@ -70,15 +61,24 @@ export default function Profile() {
     if (file) setAvatarUrl(URL.createObjectURL(file))
   }
 
-  function handleSaveField(field) {
-    setSavedField(field)
-    setTimeout(() => {
-      setSavedField((prev) => (prev === field ? null : prev))
-    }, 1500)
+  function handleStartEdit() {
+    setDraftName(name)
+    setDraftEmail(email)
+    setDraftCompany(company)
+    setDraftPhone(phone)
+    setIsEditingPersonalInfo(true)
   }
 
-  function handleConnectCrm(id) {
-    setCrmConnected((prev) => ({ ...prev, [id]: true }))
+  function handleSavePersonalInfo() {
+    setName(draftName)
+    setEmail(draftEmail)
+    setCompany(draftCompany)
+    setPhone(draftPhone)
+    setIsEditingPersonalInfo(false)
+  }
+
+  function handleCancelEdit() {
+    setIsEditingPersonalInfo(false)
   }
 
   function handlePasswordSubmit(event) {
@@ -130,54 +130,71 @@ export default function Profile() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Личные данные</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="flex flex-col gap-5">
-              <ProfileField
-                id="profile-name"
-                label="Имя"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                saved={savedField === "name"}
-                onSave={() => handleSaveField("name")}
-              />
-              <ProfileField
-                id="profile-email"
-                label="Email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                saved={savedField === "email"}
-                onSave={() => handleSaveField("email")}
-              />
-              <ProfileField
-                id="profile-company"
-                label="Название компании"
-                value={company}
-                onChange={(e) => setCompany(e.target.value)}
-                saved={savedField === "company"}
-                onSave={() => handleSaveField("company")}
-              />
-              <ProfileField
-                id="profile-phone"
-                label="Телефон"
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                saved={savedField === "phone"}
-                onSave={() => handleSaveField("phone")}
-              />
+            <div className="flex items-center justify-between">
+              <CardTitle>Личные данные</CardTitle>
+              {isEditingPersonalInfo ? (
+                <div className="flex items-center gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={handleCancelEdit}>
+                    Отмена
+                  </Button>
+                  <Button type="button" size="sm" onClick={handleSavePersonalInfo}>
+                    Сохранить
+                  </Button>
+                </div>
+              ) : (
+                <Button type="button" variant="outline" size="sm" onClick={handleStartEdit}>
+                  <Pencil className="size-4" />
+                  Редактировать
+                </Button>
+              )}
             </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Подключенные CRM</CardTitle>
           </CardHeader>
           <CardContent>
-            <CrmConnectionCards connected={crmConnected} onConnect={handleConnectCrm} />
+            {isEditingPersonalInfo ? (
+              <div className="flex flex-col gap-5">
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="profile-name">Имя</Label>
+                  <Input
+                    id="profile-name"
+                    value={draftName}
+                    onChange={(e) => setDraftName(e.target.value)}
+                  />
+                </div>
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="profile-email">Email</Label>
+                  <Input
+                    id="profile-email"
+                    type="email"
+                    value={draftEmail}
+                    onChange={(e) => setDraftEmail(e.target.value)}
+                  />
+                </div>
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="profile-company">Название компании</Label>
+                  <Input
+                    id="profile-company"
+                    value={draftCompany}
+                    onChange={(e) => setDraftCompany(e.target.value)}
+                  />
+                </div>
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="profile-phone">Телефон</Label>
+                  <Input
+                    id="profile-phone"
+                    type="tel"
+                    value={draftPhone}
+                    onChange={(e) => setDraftPhone(e.target.value)}
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-4">
+                <ProfileFieldDisplay label="Имя" value={name} />
+                <ProfileFieldDisplay label="Email" value={email} />
+                <ProfileFieldDisplay label="Название компании" value={company} />
+                <ProfileFieldDisplay label="Телефон" value={phone} />
+              </div>
+            )}
           </CardContent>
         </Card>
 
