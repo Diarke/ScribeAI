@@ -12,6 +12,7 @@ import {
   Image as ImageIcon,
   File as FileIcon,
   X,
+  Star,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -41,6 +42,7 @@ import {
   statusVariants,
   addCall,
   nextCallId,
+  toggleFavorite,
 } from "@/data/mockData"
 
 const proposalText = `Коммерческое предложение
@@ -75,6 +77,7 @@ export default function ClientDetail() {
   const [noteText, setNoteText] = useState("")
   const [noteAttachment, setNoteAttachment] = useState(null)
   const [savedNotes, setSavedNotes] = useState([])
+  const [isFavorite, setIsFavorite] = useState(false)
 
   useEffect(() => {
     const freshClient = getClientById(id)
@@ -83,6 +86,7 @@ export default function ClientDetail() {
     const freshCalls = getCallsByClientId(id)
     setClientCalls(freshCalls)
     setSavedNotes(freshClient.notes)
+    setIsFavorite(Boolean(freshClient.favorite))
     setNoteText("")
     setNoteAttachment(null)
     setMessages([
@@ -165,6 +169,11 @@ export default function ClientDetail() {
     handleRemoveAttachment()
   }
 
+  function handleToggleFavorite() {
+    toggleFavorite(client.id)
+    setIsFavorite((prev) => !prev)
+  }
+
   function handleAddCall({ date }) {
     const newCall = {
       id: nextCallId(),
@@ -189,7 +198,21 @@ export default function ClientDetail() {
         ]}
       />
 
-      <main className="mx-auto grid max-w-7xl gap-6 px-6 py-8 lg:grid-cols-3">
+      <main className="mx-auto flex max-w-7xl flex-col gap-6 px-6 py-8">
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-semibold tracking-tight">{client.name}</h1>
+          <button
+            type="button"
+            onClick={handleToggleFavorite}
+            aria-label={isFavorite ? "Убрать из избранного" : "В избранное"}
+            title={isFavorite ? "Убрать из избранного" : "В избранное"}
+            className="flex size-8 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-accent hover:text-amber-400"
+          >
+            <Star className={cn("size-5", isFavorite && "fill-amber-400 text-amber-400")} />
+          </button>
+        </div>
+
+        <div className="grid gap-6 lg:grid-cols-3">
         <div className="flex flex-col gap-6">
           <Card>
             <CardHeader>
@@ -424,6 +447,7 @@ export default function ClientDetail() {
               )}
             </CardContent>
           </Card>
+        </div>
         </div>
       </main>
 

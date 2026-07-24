@@ -8,6 +8,7 @@ export const clients = [
   {
     id: 1,
     name: "Алдияр Нурланов",
+    favorite: false,
     budget: "₸ 4 200 000",
     pains: [
       "Менеджеры тратят до часа в день на ручное заполнение CRM",
@@ -30,6 +31,7 @@ export const clients = [
   {
     id: 2,
     name: "ТОО «Каспий Строй»",
+    favorite: true,
     budget: "₸ 2 400 000 – 3 000 000",
     pains: [
       "Менеджеры тратят до часа в день на ручное заполнение CRM",
@@ -62,6 +64,7 @@ export const clients = [
   {
     id: 3,
     name: "Динара Ахметова",
+    favorite: false,
     budget: "—",
     pains: ["Пока не озвучено — звонок в обработке"],
     objections: [],
@@ -71,6 +74,7 @@ export const clients = [
   {
     id: 4,
     name: "Ержан Ситников",
+    favorite: false,
     budget: "₸ 2 800 000",
     pains: ["Долгое согласование сделок внутри компании"],
     objections: ["Нужно тестовое подключение перед оплатой"],
@@ -80,6 +84,7 @@ export const clients = [
   {
     id: 5,
     name: "ИП Смагулов",
+    favorite: false,
     budget: "—",
     pains: ["Не удалось распознать — ошибка обработки записи"],
     objections: [],
@@ -89,6 +94,7 @@ export const clients = [
   {
     id: 6,
     name: "Гульнара Байжанова",
+    favorite: true,
     budget: "₸ 7 100 000",
     pains: ["Ручной перенос заявок из мессенджеров в CRM"],
     objections: ["Смущает срок внедрения"],
@@ -244,4 +250,21 @@ export function nextCallId() {
 export function addCall(call) {
   calls.unshift(call)
   return call
+}
+
+export function toggleFavorite(clientId) {
+  const client = getClientById(clientId)
+  if (client) client.favorite = !client.favorite
+  return client
+}
+
+export function parseBudget(budget) {
+  const match = budget.match(/[\d\s]+/)
+  if (!match) return 0
+  return Number(match[0].replace(/\s/g, ""))
+}
+
+export function parseDuration(duration) {
+  const [minutes, seconds] = duration.split(":").map(Number)
+  return minutes * 60 + seconds
 }

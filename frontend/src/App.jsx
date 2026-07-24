@@ -7,6 +7,7 @@ import CrmSetup from "@/pages/CrmSetup"
 import Upload from "@/pages/Upload"
 import ClientDetail from "@/pages/ClientDetail"
 import CallDetail from "@/pages/CallDetail"
+import Profile from "@/pages/Profile"
 import AppLayout from "@/components/AppLayout"
 
 function App() {
@@ -21,6 +22,7 @@ function App() {
         <Route path="/upload" element={<Upload />} />
         <Route path="/clients/:id" element={<ClientDetail />} />
         <Route path="/calls/:id" element={<CallDetail />} />
+        <Route path="/profile" element={<Profile />} />
       </Route>
     </Routes>
   )
