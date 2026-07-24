@@ -4,13 +4,11 @@ import {
   Phone,
   BarChart3,
   Settings,
-  Plug,
   LogOut,
   ChevronsUpDown,
   Check,
   UserPlus,
   User,
-  Users,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -31,13 +29,12 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
+import Logo from "@/components/Logo"
 
 const navItems = [
   { label: "Звонки", icon: Phone, to: "/dashboard" },
   { label: "Аналитика", icon: BarChart3, to: "/analytics" },
   { label: "Настройки", icon: Settings, to: "/settings" },
-  { label: "Команда", icon: Users, to: "/settings?tab=team" },
-  { label: "Подключение CRM", icon: Plug, to: "/crm-setup" },
 ]
 
 const mockAccounts = [
@@ -49,9 +46,7 @@ const mockAccounts = [
 function isNavItemActive(to, location) {
   if (!to) return false
 
-  const [toPath, toQuery] = to.split("?")
-
-  if (toPath === "/dashboard") {
+  if (to === "/dashboard") {
     return (
       location.pathname === "/dashboard" ||
       location.pathname.startsWith("/clients/") ||
@@ -59,14 +54,7 @@ function isNavItemActive(to, location) {
     )
   }
 
-  if (toPath === "/settings") {
-    if (location.pathname !== "/settings") return false
-    const currentTab = new URLSearchParams(location.search).get("tab") || "general"
-    const targetTab = toQuery ? new URLSearchParams(toQuery).get("tab") : "general"
-    return currentTab === (targetTab || "general")
-  }
-
-  return location.pathname === toPath
+  return location.pathname === to
 }
 
 function getInitials(name) {
@@ -99,7 +87,7 @@ export default function DashboardSidebar() {
   return (
     <aside className="flex h-full w-64 shrink-0 flex-col border-r bg-card">
       <div className="px-6 py-5">
-        <span className="text-xl font-semibold tracking-tight">ScribeAI</span>
+        <Logo className="h-13" />
       </div>
 
       <nav className="flex flex-1 flex-col gap-1 px-3">

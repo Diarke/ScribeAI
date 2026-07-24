@@ -24,6 +24,7 @@ import {
   CardContent,
 } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
+import Logo from "@/components/Logo"
 
 const navLinks = [
   { label: "Возможности", href: "#features" },
@@ -182,7 +183,7 @@ export default function Landing() {
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-50 border-b bg-white/80 backdrop-blur-sm">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-          <span className="text-xl font-semibold tracking-tight">ScribeAI</span>
+          <Logo />
 
           <nav className="hidden items-center gap-8 md:flex">
             {navLinks.map((link) => (
@@ -426,7 +427,7 @@ export default function Landing() {
         <div className="mx-auto max-w-6xl px-6 py-16">
           <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
             <div className="lg:col-span-1">
-              <span className="text-xl font-semibold tracking-tight">ScribeAI</span>
+              <Logo />
               <p className="mt-3 text-sm text-muted-foreground">
                 AI-ассистент для отдела продаж: слушает звонки и сам заполняет CRM.
               </p>

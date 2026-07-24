@@ -10,6 +10,7 @@ import {
   CardContent,
   CardFooter,
 } from "@/components/ui/card"
+import Logo from "@/components/Logo"
 
 export default function Register() {
   const navigate = useNavigate()
@@ -20,21 +21,24 @@ export default function Register() {
   }
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center gap-6 bg-secondary/40 px-6">
-      <button
-        type="button"
-        onClick={() => navigate(-1)}
-        className="absolute left-6 top-6 flex items-center gap-1.5 text-sm text-slate-500 transition-colors hover:text-slate-800"
-      >
-        <ArrowLeft className="size-4" />
-        Назад
-      </button>
-
-      <span className="text-xl font-semibold tracking-tight">ScribeAI</span>
+    <div className="flex min-h-screen flex-col items-center justify-center gap-6 bg-secondary/40 px-6">
+      <Logo />
 
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle className="text-xl">Создать аккаунт</CardTitle>
+          <div className="flex items-center gap-3">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => navigate(-1)}
+              aria-label="Назад"
+              className="hover:bg-slate-100"
+            >
+              <ArrowLeft className="size-4" />
+            </Button>
+            <CardTitle className="text-xl">Создать аккаунт</CardTitle>
+          </div>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
