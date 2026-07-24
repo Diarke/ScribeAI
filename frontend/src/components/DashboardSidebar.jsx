@@ -10,6 +10,7 @@ import {
   Check,
   UserPlus,
   User,
+  Users,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -35,6 +36,7 @@ const navItems = [
   { label: "Звонки", icon: Phone, to: "/dashboard" },
   { label: "Аналитика", icon: BarChart3, to: "/analytics" },
   { label: "Настройки", icon: Settings, to: "/settings" },
+  { label: "Команда", icon: Users, to: "/settings?tab=team" },
   { label: "Подключение CRM", icon: Plug, to: "/crm-setup" },
 ]
 
@@ -44,16 +46,27 @@ const mockAccounts = [
   { id: 3, name: "Сымбат Жумабекова", email: "symbat@company.kz" },
 ]
 
-function isNavItemActive(to, pathname) {
+function isNavItemActive(to, location) {
   if (!to) return false
-  if (to === "/dashboard") {
+
+  const [toPath, toQuery] = to.split("?")
+
+  if (toPath === "/dashboard") {
     return (
-      pathname === "/dashboard" ||
-      pathname.startsWith("/clients/") ||
-      pathname.startsWith("/calls/")
+      location.pathname === "/dashboard" ||
+      location.pathname.startsWith("/clients/") ||
+      location.pathname.startsWith("/calls/")
     )
   }
-  return pathname === to
+
+  if (toPath === "/settings") {
+    if (location.pathname !== "/settings") return false
+    const currentTab = new URLSearchParams(location.search).get("tab") || "general"
+    const targetTab = toQuery ? new URLSearchParams(toQuery).get("tab") : "general"
+    return currentTab === (targetTab || "general")
+  }
+
+  return location.pathname === toPath
 }
 
 function getInitials(name) {
@@ -91,7 +104,7 @@ export default function DashboardSidebar() {
 
       <nav className="flex flex-1 flex-col gap-1 px-3">
         {navItems.map(({ label, icon: Icon, to }) => {
-          const active = isNavItemActive(to, location.pathname)
+          const active = isNavItemActive(to, location)
           const className = cn(
             "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
             active

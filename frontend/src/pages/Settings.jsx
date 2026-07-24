@@ -1,6 +1,9 @@
 import { useState } from "react"
-import { UserPlus, AlertTriangle } from "lucide-react"
+import { useSearchParams } from "react-router-dom"
+import { toast } from "sonner"
+import { UserPlus, AlertTriangle, MoreHorizontal, UserCog, UserMinus, Mail } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
@@ -22,14 +25,28 @@ import {
   DialogFooter,
   DialogClose,
 } from "@/components/ui/dialog"
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+} from "@/components/ui/dropdown-menu"
 import PageHeader from "@/components/PageHeader"
 import CrmConnectionCards from "@/components/CrmConnectionCards"
 
-const teamMembers = [
-  { id: 1, name: "Айгерим Мукашева", email: "aigerim@company.kz", role: "Администратор" },
-  { id: 2, name: "Данияр Ахметов", email: "daniyar@company.kz", role: "Менеджер по продажам" },
-  { id: 3, name: "Сымбат Жумабекова", email: "symbat@company.kz", role: "Менеджер по продажам" },
-  { id: 4, name: "Ержан Ситников", email: "erzhan@company.kz", role: "Наблюдатель" },
+const roleOptions = ["Администратор", "Менеджер", "Только просмотр"]
+
+const initialTeamMembers = [
+  { id: 1, name: "Айгерим Мукашева", email: "aigerim@company.kz", role: "Администратор", status: "active" },
+  { id: 2, name: "Данияр Ахметов", email: "daniyar@company.kz", role: "Менеджер", status: "active" },
+  { id: 3, name: "Сымбат Жумабекова", email: "symbat@company.kz", role: "Менеджер", status: "active" },
+  { id: 4, name: "Ержан Ситников", email: "erzhan@company.kz", role: "Только просмотр", status: "active" },
 ]
 
 function getInitials(name) {
@@ -41,7 +58,20 @@ function getInitials(name) {
     .toUpperCase()
 }
 
+function RoleLabel({ role }) {
+  if (role === "Администратор") {
+    return <Badge className="bg-indigo-50 text-indigo-600 hover:bg-indigo-50">{role}</Badge>
+  }
+  if (role === "Только просмотр") {
+    return <span className="text-sm text-slate-500">{role}</span>
+  }
+  return <span className="text-sm text-slate-600">{role}</span>
+}
+
 export default function Settings() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const activeTab = searchParams.get("tab") || "general"
+
   const [language, setLanguage] = useState("ru")
   const [timezone, setTimezone] = useState("almaty")
 
@@ -51,10 +81,16 @@ export default function Settings() {
 
   const [crmConnected, setCrmConnected] = useState({ amocrm: true })
 
+  const [teamMembers, setTeamMembers] = useState(initialTeamMembers)
   const [inviteOpen, setInviteOpen] = useState(false)
   const [inviteEmail, setInviteEmail] = useState("")
+  const [inviteRole, setInviteRole] = useState("Менеджер")
 
   const [deleteOpen, setDeleteOpen] = useState(false)
+
+  function handleTabChange(value) {
+    setSearchParams(value === "general" ? {} : { tab: value })
+  }
 
   function handleConnectCrm(id) {
     setCrmConnected((prev) => ({ ...prev, [id]: true }))
@@ -62,8 +98,35 @@ export default function Settings() {
 
   function handleInviteSubmit(event) {
     event.preventDefault()
+    const email = inviteEmail.trim()
+    if (!email) return
+
+    setTeamMembers((prev) => [
+      ...prev,
+      {
+        id: Date.now(),
+        name: email,
+        email,
+        role: inviteRole,
+        status: "pending",
+      },
+    ])
+
+    toast.success(`Приглашение отправлено на ${email}`)
+
     setInviteOpen(false)
     setInviteEmail("")
+    setInviteRole("Менеджер")
+  }
+
+  function handleChangeRole(memberId, role) {
+    setTeamMembers((prev) =>
+      prev.map((member) => (member.id === memberId ? { ...member, role } : member))
+    )
+  }
+
+  function handleRemoveMember(memberId) {
+    setTeamMembers((prev) => prev.filter((member) => member.id !== memberId))
   }
 
   return (
@@ -73,7 +136,7 @@ export default function Settings() {
       <main className="mx-auto w-full max-w-3xl px-6 py-10">
         <h1 className="mb-6 text-2xl font-semibold tracking-tight">Настройки</h1>
 
-        <Tabs defaultValue="general">
+        <Tabs value={activeTab} onValueChange={handleTabChange}>
           <TabsList className="mb-6">
             <TabsTrigger value="general">Общие</TabsTrigger>
             <TabsTrigger value="notifications">Уведомления</TabsTrigger>
@@ -193,25 +256,79 @@ export default function Settings() {
               </CardHeader>
               <CardContent>
                 <div className="flex flex-col gap-1">
-                  {teamMembers.map((member) => (
-                    <div
-                      key={member.id}
-                      className="flex items-center gap-3 border-t py-3 first:border-t-0"
-                    >
-                      <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-medium text-primary-foreground">
-                        {getInitials(member.name)}
+                  {teamMembers.map((member) => {
+                    const isPending = member.status === "pending"
+
+                    return (
+                      <div
+                        key={member.id}
+                        className="flex items-center gap-3 border-t py-3 first:border-t-0"
+                      >
+                        {isPending ? (
+                          <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+                            <Mail className="size-4" />
+                          </div>
+                        ) : (
+                          <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-medium text-primary-foreground">
+                            {getInitials(member.name)}
+                          </div>
+                        )}
+                        <div className="flex min-w-0 flex-1 flex-col">
+                          <span className="truncate text-sm font-medium">{member.email}</span>
+                          {!isPending && (
+                            <span className="truncate text-xs text-muted-foreground">
+                              {member.name}
+                            </span>
+                          )}
+                        </div>
+                        {isPending ? (
+                          <Badge variant="warning">Ожидает подтверждения</Badge>
+                        ) : (
+                          <RoleLabel role={member.role} />
+                        )}
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="shrink-0"
+                              aria-label="Действия с участником"
+                            >
+                              <MoreHorizontal className="size-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuSub>
+                              <DropdownMenuSubTrigger>
+                                <UserCog className="size-4" />
+                                Изменить роль
+                              </DropdownMenuSubTrigger>
+                              <DropdownMenuSubContent>
+                                <DropdownMenuRadioGroup
+                                  value={member.role}
+                                  onValueChange={(role) => handleChangeRole(member.id, role)}
+                                >
+                                  {roleOptions.map((role) => (
+                                    <DropdownMenuRadioItem key={role} value={role}>
+                                      {role}
+                                    </DropdownMenuRadioItem>
+                                  ))}
+                                </DropdownMenuRadioGroup>
+                              </DropdownMenuSubContent>
+                            </DropdownMenuSub>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              variant="destructive"
+                              onSelect={() => handleRemoveMember(member.id)}
+                            >
+                              <UserMinus className="size-4" />
+                              Удалить из команды
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </div>
-                      <div className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate text-sm font-medium">{member.name}</span>
-                        <span className="truncate text-xs text-muted-foreground">
-                          {member.email}
-                        </span>
-                      </div>
-                      <span className="shrink-0 text-sm text-muted-foreground">
-                        {member.role}
-                      </span>
-                    </div>
-                  ))}
+                    )
+                  })}
                 </div>
               </CardContent>
             </Card>
@@ -245,7 +362,7 @@ export default function Settings() {
           </DialogHeader>
           <form onSubmit={handleInviteSubmit} className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
-              <Label htmlFor="invite-email">Email</Label>
+              <Label htmlFor="invite-email">Email приглашаемого</Label>
               <Input
                 id="invite-email"
                 type="email"
@@ -254,6 +371,21 @@ export default function Settings() {
                 onChange={(e) => setInviteEmail(e.target.value)}
                 required
               />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label>Роль</Label>
+              <Select value={inviteRole} onValueChange={setInviteRole}>
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {roleOptions.map((role) => (
+                    <SelectItem key={role} value={role}>
+                      {role}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <Button type="submit" className="w-full">
               Отправить приглашение
