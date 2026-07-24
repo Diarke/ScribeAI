@@ -123,6 +123,10 @@ export default function CallUploadForm({
               onSelect={setCallDate}
               locale={ru}
               disabled={{ after: new Date() }}
+              captionLayout="dropdown"
+              defaultMonth={callDate}
+              startMonth={new Date(new Date().getFullYear() - 5, 0)}
+              endMonth={new Date()}
             />
           </PopoverContent>
         </Popover>
