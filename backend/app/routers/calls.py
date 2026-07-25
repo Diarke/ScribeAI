@@ -43,6 +43,7 @@ async def upload_call(
     background_tasks: BackgroundTasks,
     audio_file: UploadFile,
     call_date: date = Form(...),
+    duration_seconds: int = Form(...),
     client_id: uuid.UUID | None = Form(default=None),
     client_name: str | None = Form(default=None),
     client_phone: str | None = Form(default=None),
@@ -50,11 +51,15 @@ async def upload_call(
     db: AsyncSession = Depends(get_db),
 ) -> Call:
     subscription = current_user.subscription
-    if subscription is None or subscription.calls_used >= subscription.calls_limit:
+    if subscription is None:
+        raise AppError(402, "no_subscription", "Подписка не найдена")
+
+    projected_hours_used = subscription.hours_used + duration_seconds / 3600
+    if projected_hours_used > subscription.hours_limit:
         raise AppError(
             402,
-            "calls_limit_reached",
-            "Достигнут лимит звонков по текущему тарифу. Обновите подписку, чтобы продолжить.",
+            "hours_limit_reached",
+            "Достигнут лимит часов по текущему тарифу. Обновите подписку, чтобы продолжить.",
         )
 
     if client_id is not None:
@@ -90,9 +95,9 @@ async def upload_call(
         audio_url=audio_url,
         status=CallStatus.pending,
         call_date=call_date,
+        duration_seconds=duration_seconds,
     )
     db.add(call)
-    subscription.calls_used += 1
     await db.commit()
     await db.refresh(call)
 

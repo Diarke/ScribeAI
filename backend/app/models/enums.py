@@ -41,9 +41,9 @@ class DocumentType(str, enum.Enum):
 
 
 class SubscriptionPlan(str, enum.Enum):
-    start = "start"
-    team = "team"
-    business = "business"
+    starter = "starter"
+    professional = "professional"
+    enterprise = "enterprise"
 
 
 class BillingPeriod(str, enum.Enum):

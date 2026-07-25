@@ -16,7 +16,7 @@ from app.services import supabase_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
-START_PLAN_CALLS_LIMIT = 50
+STARTER_PLAN_HOURS_LIMIT = 50
 
 
 @router.post("/register", response_model=TokenResponse, status_code=201)
@@ -41,9 +41,9 @@ async def register(payload: RegisterRequest, db: AsyncSession = Depends(get_db))
         db.add(
             Subscription(
                 user_id=user.id,
-                plan=SubscriptionPlan.start,
+                plan=SubscriptionPlan.starter,
                 billing_period=BillingPeriod.monthly,
-                calls_limit=START_PLAN_CALLS_LIMIT,
+                hours_limit=STARTER_PLAN_HOURS_LIMIT,
                 status=SubscriptionStatus.active,
                 current_period_end=datetime.now(timezone.utc) + timedelta(days=30),
             )

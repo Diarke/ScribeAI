@@ -117,43 +117,45 @@ const steps = [
 
 const plans = [
   {
-    id: "start",
-    name: "Старт",
+    id: "starter",
+    name: "Starter",
     description: "Для одного менеджера, который хочет попробовать.",
-    monthlyPrice: 15000,
+    monthlyPriceUsd: 49,
+    monthlyPriceTenge: 25000,
     features: [
-      "До 30 звонков в месяц",
-      "Распознавание речи (рус/каз)",
-      "AI-анализ звонка",
-      "1 подключение CRM",
+      "50 часов аудио в месяц",
+      "AI Summary",
+      "Распознавание речи (STT)",
+      "Авто-заполнение CRM",
+      "amoCRM / Bitrix24",
     ],
   },
   {
-    id: "team",
-    name: "Команда",
+    id: "professional",
+    name: "Professional",
     description: "Для отдела продаж, который хочет расти быстрее.",
-    monthlyPrice: 45000,
+    monthlyPriceUsd: 149,
+    monthlyPriceTenge: 75000,
     popular: true,
     features: [
-      "До 300 звонков в месяц",
-      "Всё из тарифа «Старт»",
-      "Авто-заполнение CRM",
-      "Генератор коммерческих предложений",
+      "300 часов аудио в месяц",
+      "Всё из тарифа Starter",
       "AI-чат по клиентам",
-      "До 10 пользователей",
+      "Аналитика возражений",
+      "Follow-up",
     ],
   },
   {
-    id: "business",
-    name: "Бизнес",
+    id: "enterprise",
+    name: "Enterprise",
     description: "Для компаний с несколькими отделами продаж.",
-    monthlyPrice: 120000,
+    custom: true,
     features: [
-      "Безлимит звонков",
-      "Всё из тарифа «Команда»",
-      "Расширенная аналитика",
-      "Приоритетная поддержка",
-      "Персональный менеджер",
+      "Custom лимит",
+      "On-premise",
+      "SSO",
+      "SLA",
+      "Кастомные интеграции",
     ],
   },
 ]
@@ -362,7 +364,8 @@ export default function Landing() {
 
             <div className="grid gap-6 lg:grid-cols-3">
               {plans.map((plan) => {
-                const price = isYearly ? plan.monthlyPrice * 0.8 : plan.monthlyPrice
+                const usdPrice = isYearly ? plan.monthlyPriceUsd * 0.8 : plan.monthlyPriceUsd
+                const tengePrice = isYearly ? plan.monthlyPriceTenge * 0.8 : plan.monthlyPriceTenge
 
                 return (
                   <Card
@@ -381,10 +384,18 @@ export default function Landing() {
                       <CardTitle>{plan.name}</CardTitle>
                       <CardDescription>{plan.description}</CardDescription>
                       <div className="mt-4 flex items-baseline gap-1">
-                        <span className="text-3xl font-semibold text-slate-800">
-                          {formatTenge(price)}
-                        </span>
-                        <span className="text-sm text-muted-foreground">/ мес</span>
+                        {plan.custom ? (
+                          <span className="text-3xl font-semibold text-slate-800">Custom</span>
+                        ) : (
+                          <>
+                            <span className="text-3xl font-semibold text-slate-800">
+                              ${Math.round(usdPrice)}
+                            </span>
+                            <span className="text-sm text-muted-foreground">
+                              / мес (~{formatTenge(tengePrice)})
+                            </span>
+                          </>
+                        )}
                       </div>
                     </CardHeader>
                     <CardContent className="flex flex-1 flex-col gap-6">
@@ -396,9 +407,17 @@ export default function Landing() {
                           </li>
                         ))}
                       </ul>
-                      <Button asChild variant={plan.popular ? "default" : "outline"}>
-                        <Link to="/register">Выбрать план</Link>
-                      </Button>
+                      {plan.custom ? (
+                        <Button asChild variant="outline">
+                          <a href="mailto:sales@scribeai.io?subject=Enterprise%20ScribeAI">
+                            Связаться с нами
+                          </a>
+                        </Button>
+                      ) : (
+                        <Button asChild variant={plan.popular ? "default" : "outline"}>
+                          <Link to="/register">Выбрать план</Link>
+                        </Button>
+                      )}
                     </CardContent>
                   </Card>
                 )

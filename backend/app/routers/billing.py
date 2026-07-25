@@ -15,16 +15,14 @@ from app.schemas.billing import ChangePlanRequest, PaymentOut, SubscriptionOut
 
 router = APIRouter(prefix="/billing", tags=["billing"])
 
-PLAN_CALLS_LIMIT = {
-    SubscriptionPlan.start: 50,
-    SubscriptionPlan.team: 200,
-    SubscriptionPlan.business: 1000,
+PLAN_HOURS_LIMIT = {
+    SubscriptionPlan.starter: 50,
+    SubscriptionPlan.professional: 300,
 }
 
 PLAN_PRICE_TENGE = {
-    SubscriptionPlan.start: 0,
-    SubscriptionPlan.team: 15000,
-    SubscriptionPlan.business: 50000,
+    SubscriptionPlan.starter: 25000,
+    SubscriptionPlan.professional: 75000,
 }
 
 
@@ -41,13 +39,20 @@ async def change_plan(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> Subscription:
+    if payload.plan == SubscriptionPlan.enterprise:
+        raise AppError(
+            400,
+            "enterprise_requires_contact",
+            "Тариф Enterprise подключается через отдел продаж — свяжитесь с нами",
+        )
+
     subscription = current_user.subscription
     if subscription is None:
         raise AppError(404, "no_subscription", "Подписка не найдена")
 
     subscription.plan = payload.plan
     subscription.billing_period = payload.billing_period
-    subscription.calls_limit = PLAN_CALLS_LIMIT[payload.plan]
+    subscription.hours_limit = PLAN_HOURS_LIMIT[payload.plan]
     subscription.status = SubscriptionStatus.active
     period_days = 365 if payload.billing_period.value == "yearly" else 30
     subscription.current_period_end = datetime.now(timezone.utc) + timedelta(days=period_days)

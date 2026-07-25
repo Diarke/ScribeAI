@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Integer
+from sqlalchemy import DateTime, Enum, Float, ForeignKey
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -30,8 +30,8 @@ class Subscription(UUIDPKMixin, CreatedAtMixin, Base):
     billing_period: Mapped[BillingPeriod] = mapped_column(
         Enum(BillingPeriod, name="billing_period", native_enum=True), nullable=False
     )
-    calls_limit: Mapped[int] = mapped_column(Integer, nullable=False)
-    calls_used: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    hours_limit: Mapped[float] = mapped_column(Float, nullable=False)
+    hours_used: Mapped[float] = mapped_column(Float, nullable=False, default=0, server_default="0")
     status: Mapped[SubscriptionStatus] = mapped_column(
         Enum(SubscriptionStatus, name="subscription_status", native_enum=True),
         nullable=False,

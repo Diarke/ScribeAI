@@ -11,8 +11,8 @@ class SubscriptionOut(BaseModel):
 
     plan: SubscriptionPlan
     billing_period: BillingPeriod
-    calls_used: int
-    calls_limit: int
+    hours_used: float
+    hours_limit: float
     status: SubscriptionStatus
     current_period_end: datetime
 

@@ -6,7 +6,9 @@ from sqlalchemy import select
 from app.core.database import AsyncSessionLocal
 from app.models.call import Call
 from app.models.call_analysis import CallAnalysis
+from app.models.client import Client
 from app.models.enums import CallStatus
+from app.models.subscription import Subscription
 from app.services import llm_service, stt_service
 
 logger = logging.getLogger(__name__)
@@ -64,6 +66,16 @@ async def process_call(call_id: uuid.UUID) -> None:
                 )
 
             call.status = CallStatus.completed
+
+            if call.duration_seconds:
+                subscription = await db.scalar(
+                    select(Subscription)
+                    .join(Client, Client.user_id == Subscription.user_id)
+                    .where(Client.id == call.client_id)
+                )
+                if subscription is not None:
+                    subscription.hours_used += call.duration_seconds / 3600
+
             await db.commit()
 
         except Exception as exc:

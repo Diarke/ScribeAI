@@ -38,8 +38,8 @@ class SubscriptionOut(BaseModel):
     id: uuid.UUID
     plan: SubscriptionPlan
     billing_period: BillingPeriod
-    calls_limit: int
-    calls_used: int
+    hours_limit: float
+    hours_used: float
     status: SubscriptionStatus
     current_period_end: datetime
 
