@@ -79,3 +79,18 @@ async def delete_call_recording(path: str) -> None:
     except StorageApiError:
         # File already gone — deletion is idempotent either way.
         pass
+
+
+async def upload_attachment(path: str, content: bytes, content_type: str | None) -> str:
+    """Uploads a chat/note attachment to the attachments bucket and returns its public URL."""
+    client = await get_supabase_admin()
+    bucket = client.storage.from_(settings.supabase_attachments_bucket)
+    try:
+        await bucket.upload(
+            path,
+            content,
+            file_options={"content-type": content_type or "application/octet-stream"},
+        )
+    except StorageApiError as exc:
+        raise AppError(500, "upload_failed", f"Не удалось загрузить файл: {exc.message}") from exc
+    return bucket.get_public_url(path)

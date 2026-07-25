@@ -21,6 +21,7 @@ class Settings(ModelConfig):
     supabase_service_role_key: str
     supabase_jwt_secret: str
     supabase_storage_bucket: str = "call-recordings"
+    supabase_attachments_bucket: str = "attachments"
 
     # AI providers — swapping these (and adding the matching provider class)
     # is the only code-level change needed to point the app at a different
@@ -36,6 +37,7 @@ class Settings(ModelConfig):
     # CRM
     amocrm_client_id: str
     amocrm_client_secret: str
+    amocrm_redirect_uri: str = ""
     bitrix24_webhook_url: str
 
     # App
