@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.config import settings
 from app.core.errors import AppError
-from app.routers import auth
+from app.routers import auth, calls, clients
 
 app = FastAPI(title="ScribeAI API")
 
@@ -34,6 +34,8 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 
 
 app.include_router(auth.router)
+app.include_router(clients.router)
+app.include_router(calls.router)
 
 
 @app.get("/health")

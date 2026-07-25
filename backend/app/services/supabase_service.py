@@ -1,3 +1,4 @@
+from storage3.exceptions import StorageApiError
 from supabase import AsyncClient, acreate_client
 from supabase_auth.errors import AuthApiError
 from supabase_auth.types import Session
@@ -52,4 +53,29 @@ async def sign_out(access_token: str) -> None:
         await client.auth.admin.sign_out(access_token, scope="global")
     except AuthApiError:
         # Token already invalid/expired — logout is idempotent either way.
+        pass
+
+
+async def upload_call_recording(path: str, content: bytes, content_type: str | None) -> str:
+    """Uploads audio bytes to the call-recordings bucket and returns its public URL."""
+    client = await get_supabase_admin()
+    bucket = client.storage.from_(settings.supabase_storage_bucket)
+    try:
+        await bucket.upload(
+            path,
+            content,
+            file_options={"content-type": content_type or "application/octet-stream"},
+        )
+    except StorageApiError as exc:
+        raise AppError(500, "upload_failed", f"Не удалось загрузить аудиофайл: {exc.message}") from exc
+    return bucket.get_public_url(path)
+
+
+async def delete_call_recording(path: str) -> None:
+    client = await get_supabase_admin()
+    bucket = client.storage.from_(settings.supabase_storage_bucket)
+    try:
+        await bucket.remove([path])
+    except StorageApiError:
+        # File already gone — deletion is idempotent either way.
         pass

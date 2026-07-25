@@ -20,6 +20,7 @@ class Settings(ModelConfig):
     supabase_url: str
     supabase_service_role_key: str
     supabase_jwt_secret: str
+    supabase_storage_bucket: str = "call-recordings"
 
     # AI providers — swapping these (and adding the matching provider class)
     # is the only code-level change needed to point the app at a different
