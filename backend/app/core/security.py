@@ -47,3 +47,16 @@ def decode_access_token(token: str) -> dict:
         raise AppError(401, "invalid_token", "Недействительный токен") from exc
 
     return payload
+
+
+def create_oauth_state(user_id: str) -> str:
+    """Signs a short-lived state token binding an OAuth redirect back to the initiating user."""
+    return jwt.encode({"user_id": user_id}, settings.secret_key, algorithm="HS256")
+
+
+def decode_oauth_state(state: str) -> str:
+    try:
+        payload = jwt.decode(state, settings.secret_key, algorithms=["HS256"])
+    except jwt.InvalidTokenError as exc:
+        raise AppError(400, "invalid_state", "Недействительный state-параметр OAuth") from exc
+    return payload["user_id"]
