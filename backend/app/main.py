@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.config import settings
 from app.core.errors import AppError
-from app.routers import auth, billing, calls, chat, clients, crm, documents, notes, team
+from app.routers import analytics, auth, billing, calls, chat, clients, crm, documents, notes, team
 
 app = FastAPI(title="ScribeAI API")
 
@@ -42,6 +42,7 @@ app.include_router(crm.router)
 app.include_router(documents.router)
 app.include_router(team.router)
 app.include_router(billing.router)
+app.include_router(analytics.router)
 
 
 @app.get("/health")
