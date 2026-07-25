@@ -11,6 +11,7 @@ import Profile from "@/pages/Profile"
 import Analytics from "@/pages/Analytics"
 import Settings from "@/pages/Settings"
 import AppLayout from "@/components/AppLayout"
+import RequireAuth from "@/components/RequireAuth"
 import { Toaster } from "@/components/ui/sonner"
 
 function App() {
@@ -20,7 +21,13 @@ function App() {
         <Route path="/" element={<Landing />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
-        <Route element={<AppLayout />}>
+        <Route
+          element={
+            <RequireAuth>
+              <AppLayout />
+            </RequireAuth>
+          }
+        >
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/crm-setup" element={<CrmSetup />} />
           <Route path="/upload" element={<Upload />} />

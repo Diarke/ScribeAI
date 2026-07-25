@@ -8,15 +8,30 @@ import { Label } from "@/components/ui/label"
 import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
+import { api } from "@/lib/api"
+
+function readAudioDurationSeconds(file) {
+  return new Promise((resolve) => {
+    const audio = document.createElement("audio")
+    audio.preload = "metadata"
+    audio.onloadedmetadata = () => {
+      URL.revokeObjectURL(audio.src)
+      resolve(Number.isFinite(audio.duration) ? Math.round(audio.duration) : 0)
+    }
+    audio.onerror = () => resolve(0)
+    audio.src = URL.createObjectURL(file)
+  })
+}
 
 export default function CallUploadForm({
   onComplete,
+  clientId,
   showClientNameField = true,
   submitLabel = "Начать обработку",
 }) {
   const fileInputRef = useRef(null)
 
-  const [fileName, setFileName] = useState(null)
+  const [file, setFile] = useState(null)
   const [isDragging, setIsDragging] = useState(false)
   const [clientName, setClientName] = useState("")
   const [callDate, setCallDate] = useState(undefined)
@@ -25,21 +40,40 @@ export default function CallUploadForm({
   function handleDrop(event) {
     event.preventDefault()
     setIsDragging(false)
-    const file = event.dataTransfer.files?.[0]
-    if (file) setFileName(file.name)
+    const dropped = event.dataTransfer.files?.[0]
+    if (dropped) setFile(dropped)
   }
 
   function handleFileSelect(event) {
-    const file = event.target.files?.[0]
-    if (file) setFileName(file.name)
+    const selected = event.target.files?.[0]
+    if (selected) setFile(selected)
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
+    if (!file || !callDate) return
+
     setIsProcessing(true)
-    setTimeout(() => {
-      onComplete({ fileName, clientName, date: callDate })
-    }, 2000)
+    try {
+      const durationSeconds = await readAudioDurationSeconds(file)
+
+      const formData = new FormData()
+      formData.append("audio_file", file)
+      formData.append("call_date", format(callDate, "yyyy-MM-dd"))
+      formData.append("duration_seconds", String(durationSeconds))
+      if (clientId) {
+        formData.append("client_id", clientId)
+      } else {
+        formData.append("client_name", clientName)
+      }
+
+      const response = await api.postForm("/calls/upload", formData)
+      onComplete(response)
+    } catch {
+      // api client already shows a toast
+    } finally {
+      setIsProcessing(false)
+    }
   }
 
   return (
@@ -66,10 +100,10 @@ export default function CallUploadForm({
           className="hidden"
           onChange={handleFileSelect}
         />
-        {fileName ? (
+        {file ? (
           <>
             <FileAudio className="size-8 text-muted-foreground" />
-            <p className="text-sm font-medium">{fileName}</p>
+            <p className="text-sm font-medium">{file.name}</p>
             <p className="text-xs text-muted-foreground">
               Нажмите или перетащите, чтобы заменить файл
             </p>
@@ -136,12 +170,12 @@ export default function CallUploadForm({
         type="submit"
         size="lg"
         className="w-full"
-        disabled={isProcessing || !callDate || !fileName}
+        disabled={isProcessing || !callDate || !file}
       >
         {isProcessing ? (
           <>
             <Loader2 className="size-4 animate-spin" />
-            Обработка звонка...
+            Загрузка...
           </>
         ) : (
           submitLabel

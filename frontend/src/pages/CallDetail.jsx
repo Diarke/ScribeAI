@@ -1,22 +1,85 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useParams } from "react-router-dom"
-import { Sparkles } from "lucide-react"
+import { Loader2, Sparkles } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
 import {
   Card,
   CardHeader,
   CardTitle,
   CardContent,
 } from "@/components/ui/card"
+import { Skeleton } from "@/components/ui/skeleton"
 import PageHeader from "@/components/PageHeader"
 import { cn } from "@/lib/utils"
-import { getCallById, getClientById } from "@/data/mockData"
+import { api } from "@/lib/api"
+import useCallStatusPolling from "@/hooks/useCallStatusPolling"
+
+const statusVariants = {
+  completed: "success",
+  processing: "warning",
+  pending: "warning",
+  error: "destructive",
+}
+
+const statusLabels = {
+  completed: "Обработан",
+  processing: "В обработке",
+  pending: "В обработке",
+  error: "Ошибка",
+}
 
 export default function CallDetail() {
   const { id } = useParams()
+  const [call, setCall] = useState(null)
+  const [client, setClient] = useState(null)
+  const [isLoading, setIsLoading] = useState(true)
   const [activeLine, setActiveLine] = useState(null)
 
-  const call = getCallById(id)
-  const client = call ? getClientById(call.clientId) : null
+  const isPolling = call ? call.status === "processing" || call.status === "pending" : false
+  const { status: polledStatus, errorMessage: polledError } = useCallStatusPolling(id, {
+    enabled: isPolling,
+  })
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function load() {
+      setIsLoading(true)
+      try {
+        const callData = await api.get(`/calls/${id}`)
+        if (cancelled) return
+        setCall(callData)
+
+        const clientData = await api.get(`/clients/${callData.client_id}`)
+        if (cancelled) return
+        setClient(clientData)
+      } catch {
+        if (!cancelled) setCall(null)
+      } finally {
+        if (!cancelled) setIsLoading(false)
+      }
+    }
+
+    load()
+    return () => {
+      cancelled = true
+    }
+  }, [id])
+
+  useEffect(() => {
+    if (!polledStatus || polledStatus === "processing" || polledStatus === "pending") return
+    api.get(`/calls/${id}`).then(setCall).catch(() => {})
+  }, [polledStatus, id])
+
+  if (isLoading) {
+    return (
+      <main className="mx-auto flex max-w-3xl flex-col gap-6 px-6 py-8">
+        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-40 w-full" />
+        <Skeleton className="h-64 w-full" />
+      </main>
+    )
+  }
 
   if (!call || !client) {
     return (
@@ -26,30 +89,48 @@ export default function CallDetail() {
     )
   }
 
+  const effectiveStatus = polledStatus ?? call.status
+  const effectiveError = polledError ?? call.error_message
+  const segments = call.transcript_segments ?? []
+
   return (
     <>
       <PageHeader
         items={[
           { label: "Звонки", to: "/dashboard" },
-          { label: client.name, to: `/clients/${client.id}` },
-          { label: `Звонок от ${call.date}` },
+          { label: client.company_name, to: `/clients/${client.id}` },
+          { label: `Звонок от ${call.call_date}` },
         ]}
       />
 
       <main className="mx-auto flex max-w-3xl flex-col gap-6 px-6 py-8">
         <Card>
           <CardContent>
-            <p className="mb-3 text-sm text-muted-foreground">
-              Звонок от {call.date} · {client.name}
-            </p>
+            <div className="mb-3 flex items-center justify-between">
+              <p className="text-sm text-muted-foreground">
+                Звонок от {call.call_date} · {client.company_name}
+              </p>
+              <Badge variant={statusVariants[effectiveStatus]}>
+                {statusLabels[effectiveStatus]}
+              </Badge>
+            </div>
+            {isPolling && (
+              <div className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="size-3.5 animate-spin" />
+                Звонок обрабатывается, обновим страницу автоматически...
+              </div>
+            )}
+            {effectiveStatus === "error" && effectiveError && (
+              <p className="mb-3 text-sm text-rose-600">{effectiveError}</p>
+            )}
             <audio controls className="w-full">
-              <source src="" type="audio/mpeg" />
+              <source src={call.audio_url} type="audio/mpeg" />
               Ваш браузер не поддерживает аудио.
             </audio>
           </CardContent>
         </Card>
 
-        {call.summary && (
+        {call.analysis && (
           <Card className="border-indigo-100 bg-indigo-50/50">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-indigo-700">
@@ -57,8 +138,22 @@ export default function CallDetail() {
                 Краткий анализ
               </CardTitle>
             </CardHeader>
-            <CardContent>
-              <p className="text-sm text-slate-700">{call.summary}</p>
+            <CardContent className="flex flex-col gap-3 text-sm text-slate-700">
+              <p>
+                Бюджет:{" "}
+                {call.analysis.budget_min != null || call.analysis.budget_max != null
+                  ? `₸ ${(call.analysis.budget_min ?? call.analysis.budget_max).toLocaleString("ru-RU")} – ₸ ${(call.analysis.budget_max ?? call.analysis.budget_min).toLocaleString("ru-RU")}`
+                  : "не выявлен"}
+              </p>
+              {call.analysis.pain_points.length > 0 && (
+                <p>Боли: {call.analysis.pain_points.join("; ")}</p>
+              )}
+              {call.analysis.objections.length > 0 && (
+                <p>Возражения: {call.analysis.objections.join("; ")}</p>
+              )}
+              {call.analysis.next_steps.length > 0 && (
+                <p>Следующие шаги: {call.analysis.next_steps.join("; ")}</p>
+              )}
             </CardContent>
           </Card>
         )}
@@ -68,34 +163,25 @@ export default function CallDetail() {
             <CardTitle>Транскрипт</CardTitle>
           </CardHeader>
           <CardContent>
-            {call.transcript.length > 0 ? (
+            {segments.length > 0 ? (
               <div className="flex flex-col gap-1">
-                {call.transcript.map((line, index) => (
+                {segments.map((line, index) => (
                   <button
                     key={index}
                     type="button"
                     onClick={() => setActiveLine(index)}
                     className={cn(
                       "flex w-full gap-3 rounded-md px-3 py-2 text-left text-sm transition-colors",
-                      activeLine === index
-                        ? "bg-indigo-50"
-                        : "hover:bg-accent/50"
+                      activeLine === index ? "bg-indigo-50" : "hover:bg-accent/50"
                     )}
                   >
                     <span className="shrink-0 pt-0.5 text-xs tabular-nums text-muted-foreground">
-                      {line.time}
+                      {Math.floor(line.start / 60)}:{String(Math.floor(line.start % 60)).padStart(2, "0")}
                     </span>
                     <span className="flex-1">
-                      <span
-                        className={cn(
-                          "mr-2 font-medium",
-                          line.speaker === "Менеджер"
-                            ? "text-primary"
-                            : "text-emerald-600 dark:text-emerald-400"
-                        )}
-                      >
-                        {line.speaker}:
-                      </span>
+                      {line.speaker && (
+                        <span className="mr-2 font-medium text-primary">{line.speaker}:</span>
+                      )}
                       {line.text}
                     </span>
                   </button>
@@ -103,7 +189,9 @@ export default function CallDetail() {
               </div>
             ) : (
               <p className="text-sm text-muted-foreground">
-                Транскрипт пока недоступен — звонок ещё обрабатывается.
+                {effectiveStatus === "error"
+                  ? "Не удалось получить транскрипт из-за ошибки обработки."
+                  : "Транскрипт пока недоступен — звонок ещё обрабатывается."}
               </p>
             )}
           </CardContent>

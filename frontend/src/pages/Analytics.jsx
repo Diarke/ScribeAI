@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Phone, Wallet, TrendingUp, Users } from "lucide-react"
 import {
   ResponsiveContainer,
@@ -17,101 +17,23 @@ import {
 } from "recharts"
 import { Button } from "@/components/ui/button"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
+import { Skeleton } from "@/components/ui/skeleton"
 import PageHeader from "@/components/PageHeader"
 import { cn } from "@/lib/utils"
+import { api } from "@/lib/api"
 
 const periods = [
-  { value: "7", label: "7 дней" },
-  { value: "30", label: "30 дней" },
-  { value: "90", label: "90 дней" },
+  { value: "7d", label: "7 дней" },
+  { value: "30d", label: "30 дней" },
+  { value: "90d", label: "90 дней" },
 ]
 
-const kpiByPeriod = {
-  7: { totalCalls: 18, avgBudget: "₸ 3 100 000", conversion: "24%", activeClients: 6 },
-  30: { totalCalls: 62, avgBudget: "₸ 3 450 000", conversion: "31%", activeClients: 14 },
-  90: { totalCalls: 187, avgBudget: "₸ 3 800 000", conversion: "27%", activeClients: 22 },
+const statusMeta = {
+  completed: { label: "Обработан", color: "#10b981" },
+  processing: { label: "В обработке", color: "#f59e0b" },
+  pending: { label: "В обработке", color: "#f59e0b" },
+  error: { label: "Ошибка", color: "#f43f5e" },
 }
-
-const callVolumeByPeriod = {
-  7: [
-    { label: "Пн", calls: 4 },
-    { label: "Вт", calls: 6 },
-    { label: "Ср", calls: 3 },
-    { label: "Чт", calls: 7 },
-    { label: "Пт", calls: 5 },
-    { label: "Сб", calls: 2 },
-    { label: "Вс", calls: 1 },
-  ],
-  30: [
-    { label: "Нед 1", calls: 12 },
-    { label: "Нед 2", calls: 18 },
-    { label: "Нед 3", calls: 14 },
-    { label: "Нед 4", calls: 18 },
-  ],
-  90: [
-    { label: "Нед 1", calls: 9 },
-    { label: "Нед 2", calls: 14 },
-    { label: "Нед 3", calls: 11 },
-    { label: "Нед 4", calls: 16 },
-    { label: "Нед 5", calls: 13 },
-    { label: "Нед 6", calls: 19 },
-    { label: "Нед 7", calls: 15 },
-    { label: "Нед 8", calls: 21 },
-    { label: "Нед 9", calls: 17 },
-    { label: "Нед 10", calls: 22 },
-    { label: "Нед 11", calls: 16 },
-    { label: "Нед 12", calls: 14 },
-  ],
-}
-
-const objectionsByPeriod = {
-  7: [
-    { name: "Стоимость интеграции", count: 5 },
-    { name: "Согласование с руководством", count: 4 },
-    { name: "Срок внедрения", count: 3 },
-    { name: "Нужно тестовое подключение", count: 2 },
-    { name: "Другое", count: 1 },
-  ],
-  30: [
-    { name: "Стоимость интеграции", count: 16 },
-    { name: "Согласование с руководством", count: 12 },
-    { name: "Срок внедрения", count: 9 },
-    { name: "Нужно тестовое подключение", count: 6 },
-    { name: "Другое", count: 4 },
-  ],
-  90: [
-    { name: "Стоимость интеграции", count: 41 },
-    { name: "Согласование с руководством", count: 33 },
-    { name: "Срок внедрения", count: 24 },
-    { name: "Нужно тестовое подключение", count: 17 },
-    { name: "Другое", count: 11 },
-  ],
-}
-
-const statusByPeriod = {
-  7: [
-    { name: "Обработан", value: 12, color: "#10b981" },
-    { name: "В обработке", value: 4, color: "#f59e0b" },
-    { name: "Ошибка", value: 2, color: "#f43f5e" },
-  ],
-  30: [
-    { name: "Обработан", value: 44, color: "#10b981" },
-    { name: "В обработке", value: 12, color: "#f59e0b" },
-    { name: "Ошибка", value: 6, color: "#f43f5e" },
-  ],
-  90: [
-    { name: "Обработан", value: 138, color: "#10b981" },
-    { name: "В обработке", value: 31, color: "#f59e0b" },
-    { name: "Ошибка", value: 18, color: "#f43f5e" },
-  ],
-}
-
-const kpiCards = [
-  { key: "totalCalls", label: "Всего звонков", icon: Phone },
-  { key: "avgBudget", label: "Средний бюджет клиента", icon: Wallet },
-  { key: "conversion", label: "Конверсия в сделку", icon: TrendingUp },
-  { key: "activeClients", label: "Активных клиентов", icon: Users },
-]
 
 function ChartTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null
@@ -129,17 +51,79 @@ function ChartTooltip({ active, payload, label }) {
 }
 
 export default function Analytics() {
-  const [period, setPeriod] = useState("30")
+  const [period, setPeriod] = useState("30d")
+  const [overview, setOverview] = useState(null)
+  const [timeline, setTimeline] = useState([])
+  const [objections, setObjections] = useState([])
+  const [statusDistribution, setStatusDistribution] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
 
-  const kpi = kpiByPeriod[period]
-  const callVolume = callVolumeByPeriod[period]
-  const objections = objectionsByPeriod[period]
-  const statusData = statusByPeriod[period]
+  useEffect(() => {
+    let cancelled = false
 
-  const totalStatusCount = useMemo(
-    () => statusData.reduce((sum, item) => sum + item.value, 0),
-    [statusData]
+    async function load() {
+      setIsLoading(true)
+      try {
+        const [overviewData, timelineData, objectionsData, statusData] = await Promise.all([
+          api.get(`/analytics/overview?period=${period}`),
+          api.get(`/analytics/calls-timeline?period=${period}`),
+          api.get(`/analytics/top-objections?period=${period}`),
+          api.get(`/analytics/status-distribution`),
+        ])
+        if (cancelled) return
+        setOverview(overviewData)
+        setTimeline(timelineData)
+        setObjections(objectionsData)
+        setStatusDistribution(statusData)
+      } finally {
+        if (!cancelled) setIsLoading(false)
+      }
+    }
+
+    load()
+    return () => {
+      cancelled = true
+    }
+  }, [period])
+
+  const kpiCards = useMemo(
+    () => [
+      {
+        key: "total_calls",
+        label: "Всего звонков",
+        icon: Phone,
+        value: overview?.total_calls ?? 0,
+      },
+      {
+        key: "avg_budget",
+        label: "Средний бюджет клиента",
+        icon: Wallet,
+        value: overview?.avg_budget != null ? `₸ ${Math.round(overview.avg_budget).toLocaleString("ru-RU")}` : "—",
+      },
+      {
+        key: "conversion_rate",
+        label: "Конверсия в сделку",
+        icon: TrendingUp,
+        value: overview ? `${overview.conversion_rate}%` : "—",
+      },
+      {
+        key: "active_clients",
+        label: "Активных клиентов",
+        icon: Users,
+        value: overview?.active_clients ?? 0,
+      },
+    ],
+    [overview]
   )
+
+  const timelineData = timeline.map((point) => ({ label: point.date, calls: point.count }))
+  const objectionsData = objections.map((o) => ({ name: o.objection, count: o.count }))
+  const statusData = statusDistribution.map((entry) => ({
+    name: statusMeta[entry.status]?.label ?? entry.status,
+    value: entry.count,
+    color: statusMeta[entry.status]?.color ?? "#94a3b8",
+  }))
+  const totalStatusCount = statusData.reduce((sum, item) => sum + item.value, 0)
 
   return (
     <>
@@ -166,12 +150,16 @@ export default function Analytics() {
         </div>
 
         <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {kpiCards.map(({ key, label, icon: Icon }) => (
+          {kpiCards.map(({ key, label, icon: Icon, value }) => (
             <Card key={key}>
               <CardContent className="flex items-start justify-between">
                 <div>
                   <p className="text-sm text-muted-foreground">{label}</p>
-                  <p className="mt-1 text-2xl font-semibold">{kpi[key]}</p>
+                  {isLoading ? (
+                    <Skeleton className="mt-1 h-7 w-20" />
+                  ) : (
+                    <p className="mt-1 text-2xl font-semibold">{value}</p>
+                  )}
                 </div>
                 <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-indigo-50">
                   <Icon className="size-4 text-indigo-600" />
@@ -188,33 +176,42 @@ export default function Analytics() {
             </CardHeader>
             <CardContent>
               <div className="h-72">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={callVolume} margin={{ top: 4, right: 12, left: -12, bottom: 0 }}>
-                    <CartesianGrid stroke="#e2e8f0" vertical={false} />
-                    <XAxis
-                      dataKey="label"
-                      tick={{ fill: "#64748b", fontSize: 12 }}
-                      axisLine={{ stroke: "#e2e8f0" }}
-                      tickLine={false}
-                    />
-                    <YAxis
-                      tick={{ fill: "#64748b", fontSize: 12 }}
-                      axisLine={false}
-                      tickLine={false}
-                      width={32}
-                    />
-                    <Tooltip content={<ChartTooltip />} />
-                    <Line
-                      type="monotone"
-                      dataKey="calls"
-                      name="Звонки"
-                      stroke="#6366f1"
-                      strokeWidth={2}
-                      dot={{ r: 3, fill: "#6366f1", strokeWidth: 0 }}
-                      activeDot={{ r: 5 }}
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
+                {isLoading ? (
+                  <Skeleton className="h-full w-full" />
+                ) : timelineData.length === 0 ? (
+                  <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+                    Нет данных за выбранный период
+                  </div>
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={timelineData} margin={{ top: 4, right: 12, left: -12, bottom: 0 }}>
+                      <CartesianGrid stroke="#e2e8f0" vertical={false} />
+                      <XAxis
+                        dataKey="label"
+                        tick={{ fill: "#64748b", fontSize: 12 }}
+                        axisLine={{ stroke: "#e2e8f0" }}
+                        tickLine={false}
+                      />
+                      <YAxis
+                        tick={{ fill: "#64748b", fontSize: 12 }}
+                        axisLine={false}
+                        tickLine={false}
+                        width={32}
+                        allowDecimals={false}
+                      />
+                      <Tooltip content={<ChartTooltip />} />
+                      <Line
+                        type="monotone"
+                        dataKey="calls"
+                        name="Звонки"
+                        stroke="#6366f1"
+                        strokeWidth={2}
+                        dot={{ r: 3, fill: "#6366f1", strokeWidth: 0 }}
+                        activeDot={{ r: 5 }}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                )}
               </div>
             </CardContent>
           </Card>
@@ -225,32 +222,40 @@ export default function Analytics() {
             </CardHeader>
             <CardContent>
               <div className="h-72">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={objections}
-                    layout="vertical"
-                    margin={{ top: 4, right: 16, left: 8, bottom: 0 }}
-                  >
-                    <CartesianGrid stroke="#e2e8f0" horizontal={false} />
-                    <XAxis
-                      type="number"
-                      tick={{ fill: "#64748b", fontSize: 12 }}
-                      axisLine={{ stroke: "#e2e8f0" }}
-                      tickLine={false}
-                      allowDecimals={false}
-                    />
-                    <YAxis
-                      type="category"
-                      dataKey="name"
-                      tick={{ fill: "#64748b", fontSize: 11 }}
-                      axisLine={false}
-                      tickLine={false}
-                      width={150}
-                    />
-                    <Tooltip content={<ChartTooltip />} cursor={{ fill: "#f8fafc" }} />
-                    <Bar dataKey="count" name="Возражений" fill="#6366f1" radius={[0, 4, 4, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
+                {isLoading ? (
+                  <Skeleton className="h-full w-full" />
+                ) : objectionsData.length === 0 ? (
+                  <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+                    Возражений пока не выявлено
+                  </div>
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={objectionsData}
+                      layout="vertical"
+                      margin={{ top: 4, right: 16, left: 8, bottom: 0 }}
+                    >
+                      <CartesianGrid stroke="#e2e8f0" horizontal={false} />
+                      <XAxis
+                        type="number"
+                        tick={{ fill: "#64748b", fontSize: 12 }}
+                        axisLine={{ stroke: "#e2e8f0" }}
+                        tickLine={false}
+                        allowDecimals={false}
+                      />
+                      <YAxis
+                        type="category"
+                        dataKey="name"
+                        tick={{ fill: "#64748b", fontSize: 11 }}
+                        axisLine={false}
+                        tickLine={false}
+                        width={150}
+                      />
+                      <Tooltip content={<ChartTooltip />} cursor={{ fill: "#f8fafc" }} />
+                      <Bar dataKey="count" name="Возражений" fill="#6366f1" radius={[0, 4, 4, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
               </div>
             </CardContent>
           </Card>
@@ -261,30 +266,38 @@ export default function Analytics() {
             </CardHeader>
             <CardContent>
               <div className="h-72">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={statusData}
-                      dataKey="value"
-                      nameKey="name"
-                      innerRadius={60}
-                      outerRadius={90}
-                      paddingAngle={2}
-                      label={({ value }) => `${Math.round((value / totalStatusCount) * 100)}%`}
-                      labelLine={false}
-                    >
-                      {statusData.map((entry) => (
-                        <Cell key={entry.name} fill={entry.color} stroke="#ffffff" strokeWidth={2} />
-                      ))}
-                    </Pie>
-                    <Tooltip content={<ChartTooltip />} />
-                    <Legend
-                      verticalAlign="bottom"
-                      iconType="circle"
-                      formatter={(value) => <span className="text-sm text-slate-600">{value}</span>}
-                    />
-                  </PieChart>
-                </ResponsiveContainer>
+                {isLoading ? (
+                  <Skeleton className="h-full w-full" />
+                ) : totalStatusCount === 0 ? (
+                  <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+                    Пока нет звонков
+                  </div>
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={statusData}
+                        dataKey="value"
+                        nameKey="name"
+                        innerRadius={60}
+                        outerRadius={90}
+                        paddingAngle={2}
+                        label={({ value }) => `${Math.round((value / totalStatusCount) * 100)}%`}
+                        labelLine={false}
+                      >
+                        {statusData.map((entry) => (
+                          <Cell key={entry.name} fill={entry.color} stroke="#ffffff" strokeWidth={2} />
+                        ))}
+                      </Pie>
+                      <Tooltip content={<ChartTooltip />} />
+                      <Legend
+                        verticalAlign="bottom"
+                        iconType="circle"
+                        formatter={(value) => <span className="text-sm text-slate-600">{value}</span>}
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
+                )}
               </div>
             </CardContent>
           </Card>

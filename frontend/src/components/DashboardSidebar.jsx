@@ -1,46 +1,21 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
-import {
-  Phone,
-  BarChart3,
-  Settings,
-  LogOut,
-  ChevronsUpDown,
-  Check,
-  UserPlus,
-  User,
-} from "lucide-react"
+import { Phone, BarChart3, Settings, LogOut, ChevronsUpDown, User, CreditCard } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog"
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
 import Logo from "@/components/Logo"
+import { getMe, logout } from "@/lib/auth"
 
 const navItems = [
   { label: "Звонки", icon: Phone, to: "/dashboard" },
   { label: "Аналитика", icon: BarChart3, to: "/analytics" },
   { label: "Настройки", icon: Settings, to: "/settings" },
-]
-
-const mockAccounts = [
-  { id: 1, name: "Айгерим Мукашева", email: "aigerim@company.kz" },
-  { id: 2, name: "Данияр Ахметов", email: "daniyar@company.kz" },
-  { id: 3, name: "Сымбат Жумабекова", email: "symbat@company.kz" },
 ]
 
 function isNavItemActive(to, location) {
@@ -58,6 +33,7 @@ function isNavItemActive(to, location) {
 }
 
 function getInitials(name) {
+  if (!name) return "?"
   return name
     .split(" ")
     .map((word) => word[0])
@@ -69,19 +45,23 @@ function getInitials(name) {
 export default function DashboardSidebar() {
   const navigate = useNavigate()
   const location = useLocation()
+  const [user, setUser] = useState(null)
 
-  const [activeAccountId, setActiveAccountId] = useState(mockAccounts[0].id)
-  const [addAccountOpen, setAddAccountOpen] = useState(false)
-  const [loginEmail, setLoginEmail] = useState("")
-  const [loginPassword, setLoginPassword] = useState("")
+  useEffect(() => {
+    let cancelled = false
+    getMe()
+      .then((data) => {
+        if (!cancelled) setUser(data)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
-  const activeAccount = mockAccounts.find((account) => account.id === activeAccountId)
-
-  function handleAddAccountSubmit(event) {
-    event.preventDefault()
-    setAddAccountOpen(false)
-    setLoginEmail("")
-    setLoginPassword("")
+  async function handleLogout() {
+    await logout()
+    navigate("/login")
   }
 
   return (
@@ -100,15 +80,6 @@ export default function DashboardSidebar() {
               : "text-slate-500 hover:bg-accent hover:text-accent-foreground"
           )
 
-          if (!to) {
-            return (
-              <span key={label} className={cn(className, "cursor-default")}>
-                <Icon className="size-4" />
-                {label}
-              </span>
-            )
-          }
-
           return (
             <Link key={label} to={to} className={className}>
               <Icon className="size-4" />
@@ -126,88 +97,32 @@ export default function DashboardSidebar() {
               className="flex w-full items-center gap-3 rounded-md p-1.5 text-left transition-colors hover:bg-accent"
             >
               <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-medium text-primary-foreground">
-                {getInitials(activeAccount.name)}
+                {getInitials(user?.name)}
               </div>
               <div className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-sm font-medium">{activeAccount.name}</span>
-                <span className="truncate text-xs text-muted-foreground">
-                  {activeAccount.email}
-                </span>
+                <span className="truncate text-sm font-medium">{user?.name ?? "..."}</span>
+                <span className="truncate text-xs text-muted-foreground">{user?.email ?? ""}</span>
               </div>
               <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" side="top" className="w-64">
-            <DropdownMenuLabel>Аккаунты</DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            {mockAccounts.map((account) => (
-              <DropdownMenuItem
-                key={account.id}
-                onSelect={() => setActiveAccountId(account.id)}
-              >
-                <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-medium text-secondary-foreground">
-                  {getInitials(account.name)}
-                </div>
-                <div className="flex min-w-0 flex-col">
-                  <span className="truncate text-sm">{account.name}</span>
-                  <span className="truncate text-xs text-muted-foreground">{account.email}</span>
-                </div>
-                {account.id === activeAccountId && (
-                  <Check className="ml-auto size-4 shrink-0 text-indigo-600" />
-                )}
-              </DropdownMenuItem>
-            ))}
-            <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => navigate("/profile")}>
               <User className="size-4" />
               Профиль
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setAddAccountOpen(true)}>
-              <UserPlus className="size-4" />
-              Добавить аккаунт
+            <DropdownMenuItem onSelect={() => navigate("/settings?tab=billing")}>
+              <CreditCard className="size-4" />
+              Подписка и оплата
             </DropdownMenuItem>
-            <DropdownMenuItem variant="destructive" onSelect={() => navigate("/")}>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onSelect={handleLogout}>
               <LogOut className="size-4" />
               Выйти
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-
-      <Dialog open={addAccountOpen} onOpenChange={setAddAccountOpen}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Добавить аккаунт</DialogTitle>
-            <DialogDescription>Войдите в другой аккаунт ScribeAI.</DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleAddAccountSubmit} className="flex flex-col gap-4">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="account-email">Email</Label>
-              <Input
-                id="account-email"
-                type="email"
-                placeholder="you@company.com"
-                value={loginEmail}
-                onChange={(e) => setLoginEmail(e.target.value)}
-                required
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="account-password">Пароль</Label>
-              <Input
-                id="account-password"
-                type="password"
-                value={loginPassword}
-                onChange={(e) => setLoginPassword(e.target.value)}
-                required
-              />
-            </div>
-            <Button type="submit" className="w-full">
-              Войти
-            </Button>
-          </form>
-        </DialogContent>
-      </Dialog>
     </aside>
   )
 }

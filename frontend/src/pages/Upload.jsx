@@ -5,8 +5,8 @@ import CallUploadForm from "@/components/CallUploadForm"
 export default function Upload() {
   const navigate = useNavigate()
 
-  function handleComplete() {
-    navigate("/calls/1")
+  function handleComplete(call) {
+    navigate(`/calls/${call.id}`)
   }
 
   return (
