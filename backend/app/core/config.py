@@ -21,6 +21,12 @@ class Settings(ModelConfig):
     supabase_service_role_key: str
     supabase_jwt_secret: str
 
+    # AI providers — swapping these (and adding the matching provider class)
+    # is the only code-level change needed to point the app at a different
+    # STT/LLM vendor; routers and services never import an SDK directly.
+    stt_provider: str
+    llm_provider: str
+
     # Groq
     groq_api_key: str
     groq_stt_model: str
