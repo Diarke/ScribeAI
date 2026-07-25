@@ -1,0 +1,45 @@
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class ModelConfig(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+
+class Settings(ModelConfig):
+    # Database (Supabase Postgres)
+    database_url: str
+    database_url_async: str
+
+    # Supabase
+    supabase_url: str
+    supabase_service_role_key: str
+    supabase_jwt_secret: str
+
+    # Groq
+    groq_api_key: str
+    groq_stt_model: str
+    groq_llm_model: str
+
+    # CRM
+    amocrm_client_id: str
+    amocrm_client_secret: str
+    bitrix24_webhook_url: str
+
+    # App
+    frontend_origin: str
+    secret_key: str
+    environment: str
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings = get_settings()
