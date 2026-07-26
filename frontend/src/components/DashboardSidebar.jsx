@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import Logo from "@/components/Logo"
 import { useAuth } from "@/lib/AuthContext"
+import { TeamInviteBell } from "@/components/TeamInvites"
 
 const navItems = [
   { label: "Звонки", icon: Phone, to: "/dashboard" },
@@ -52,8 +53,9 @@ export default function DashboardSidebar() {
 
   return (
     <aside className="flex h-full w-64 shrink-0 flex-col border-r bg-card">
-      <div className="px-6 py-5">
+      <div className="flex items-center justify-between px-6 py-5">
         <Logo className="h-13" />
+        <TeamInviteBell />
       </div>
 
       <nav className="flex flex-1 flex-col gap-1 px-3">

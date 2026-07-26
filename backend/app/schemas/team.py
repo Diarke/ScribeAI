@@ -37,3 +37,16 @@ class TeamInviteRequest(BaseModel):
 
 class RoleUpdateRequest(BaseModel):
     role: UserRole
+
+
+class MyInviteOut(BaseModel):
+    id: uuid.UUID
+    team_name: str
+    invited_by_name: str
+    role: UserRole
+    created_at: datetime
+
+
+class AcceptInviteResponse(BaseModel):
+    team_name: str
+    role: UserRole

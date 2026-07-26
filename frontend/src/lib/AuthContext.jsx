@@ -12,6 +12,16 @@ export function AuthProvider({ children }) {
   const [token, setToken] = useState(() => getToken())
   const [user, setUser] = useState(null)
   const [isLoading, setIsLoading] = useState(() => Boolean(getToken()))
+  const [invites, setInvites] = useState([])
+
+  const refetchInvites = useCallback(async () => {
+    try {
+      const data = await api.get("/team/my-invites", { silent: true })
+      setInvites(data)
+    } catch {
+      // silent — the invite bell/banner just won't show anything
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -24,7 +34,9 @@ export function AuthProvider({ children }) {
     api
       .get("/auth/me")
       .then((data) => {
-        if (!cancelled) setUser(data)
+        if (cancelled) return
+        setUser(data)
+        return refetchInvites()
       })
       .catch(() => {
         // api client already clears the session + redirects on 401
@@ -36,7 +48,7 @@ export function AuthProvider({ children }) {
     return () => {
       cancelled = true
     }
-  }, [token])
+  }, [token, refetchInvites])
 
   const login = useCallback(async (email, password, { silent } = {}) => {
     const session = await api.post("/auth/login", { email, password }, { silent })
@@ -60,6 +72,22 @@ export function AuthProvider({ children }) {
     return me
   }, [])
 
+  const acceptInvite = useCallback(
+    async (inviteId) => {
+      const result = await api.post(`/team/invite/${inviteId}/accept`)
+      setInvites((prev) => prev.filter((invite) => invite.id !== inviteId))
+      const me = await api.get("/auth/me")
+      setUser(me)
+      return result
+    },
+    []
+  )
+
+  const declineInvite = useCallback(async (inviteId) => {
+    await api.post(`/team/invite/${inviteId}/decline`)
+    setInvites((prev) => prev.filter((invite) => invite.id !== inviteId))
+  }, [])
+
   const logout = useCallback(async () => {
     try {
       await api.post("/auth/logout")
@@ -69,6 +97,7 @@ export function AuthProvider({ children }) {
       clearSession()
       setToken(null)
       setUser(null)
+      setInvites([])
       queryClient.clear()
       navigate("/")
     }
@@ -82,6 +111,10 @@ export function AuthProvider({ children }) {
     login,
     register,
     logout,
+    invites,
+    refetchInvites,
+    acceptInvite,
+    declineInvite,
   }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
