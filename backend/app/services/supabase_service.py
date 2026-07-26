@@ -68,7 +68,7 @@ async def upload_call_recording(path: str, content: bytes, content_type: str | N
         )
     except StorageApiError as exc:
         raise AppError(500, "upload_failed", f"Не удалось загрузить аудиофайл: {exc.message}") from exc
-    return bucket.get_public_url(path)
+    return await bucket.get_public_url(path)
 
 
 async def delete_call_recording(path: str) -> None:
