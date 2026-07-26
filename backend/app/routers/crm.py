@@ -1,10 +1,12 @@
 import uuid
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
 from app.core.errors import AppError
@@ -41,32 +43,39 @@ async def amocrm_connect(current_user: User = Depends(get_current_user)) -> Amoc
     return AmocrmConnectResponse(auth_url=crm_service.get_amocrm_auth_url(state))
 
 
-@router.get("/crm/amocrm/callback", response_model=CrmConnectionOut)
+@router.get("/crm/amocrm/callback")
 async def amocrm_callback(
     code: str = Query(...),
     state: str = Query(...),
     referer: str = Query(...),
     db: AsyncSession = Depends(get_db),
-) -> CrmConnection:
-    user_id = decode_oauth_state(state)
-    tokens = await crm_service.exchange_amocrm_code(code, referer)
+) -> RedirectResponse:
+    error_url = f"{settings.frontend_origin}/settings?tab=crm&crm_error=1"
 
-    connection = await db.scalar(
-        select(CrmConnection).where(
-            CrmConnection.user_id == user_id, CrmConnection.provider == CrmProvider.amocrm
+    try:
+        user_id = decode_oauth_state(state)
+        tokens = await crm_service.exchange_amocrm_code(code, referer)
+
+        connection = await db.scalar(
+            select(CrmConnection).where(
+                CrmConnection.user_id == user_id, CrmConnection.provider == CrmProvider.amocrm
+            )
         )
-    )
-    if connection is None:
-        connection = CrmConnection(user_id=user_id, provider=CrmProvider.amocrm, domain=referer)
-        db.add(connection)
+        if connection is None:
+            connection = CrmConnection(user_id=user_id, provider=CrmProvider.amocrm, domain=referer)
+            db.add(connection)
 
-    connection.access_token = tokens["access_token"]
-    connection.refresh_token = tokens.get("refresh_token")
-    connection.domain = referer
+        connection.access_token = tokens["access_token"]
+        connection.refresh_token = tokens.get("refresh_token")
+        connection.domain = referer
 
-    await db.commit()
-    await db.refresh(connection)
-    return connection
+        await db.commit()
+    except AppError:
+        await db.rollback()
+        return RedirectResponse(url=error_url)
+
+    success_url = f"{settings.frontend_origin}/settings?tab=crm&crm_connected=amocrm"
+    return RedirectResponse(url=success_url)
 
 
 @router.post("/crm/bitrix24/connect", response_model=CrmConnectionOut)

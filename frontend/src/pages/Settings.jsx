@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useSearchParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
@@ -138,6 +138,25 @@ export default function Settings() {
   const isBillingLoading = subscriptionQuery.isLoading || paymentsQuery.isLoading
   const isCrmLoading = crmStatusQuery.isLoading
   const isTeamLoading = teamQuery.isLoading
+
+  useEffect(() => {
+    const crmConnectedParam = searchParams.get("crm_connected")
+    const crmErrorParam = searchParams.get("crm_error")
+    if (!crmConnectedParam && !crmErrorParam) return
+
+    if (crmConnectedParam === "amocrm") {
+      toast.success("amoCRM успешно подключена")
+      queryClient.invalidateQueries({ queryKey: ["crm", "status"] })
+    } else if (crmErrorParam) {
+      toast.error("Не удалось подключить amoCRM, попробуйте снова")
+    }
+
+    const next = new URLSearchParams(searchParams)
+    next.delete("crm_connected")
+    next.delete("crm_error")
+    setSearchParams(next, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const inviteMutation = useMutation({
     mutationFn: ({ email, role }) => api.post("/team/invite", { email, role }),
