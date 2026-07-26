@@ -5,6 +5,13 @@ const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000"
 const TOKEN_KEY = "scribeai_access_token"
 const REFRESH_KEY = "scribeai_refresh_token"
 
+const FALLBACK_MESSAGES = {
+  network: "Не удалось подключиться к серверу. Проверьте интернет-соединение",
+  401: "Сессия истекла, войдите снова",
+  500: "Что-то пошло не так, попробуйте позже",
+  default: "Что-то пошло не так, попробуйте позже",
+}
+
 export function getToken() {
   return localStorage.getItem(TOKEN_KEY)
 }
@@ -23,7 +30,11 @@ export function isAuthenticated() {
   return Boolean(getToken())
 }
 
-async function request(path, { method = "GET", body, isFormData = false, signal } = {}) {
+function fallbackFor(status) {
+  return FALLBACK_MESSAGES[status] || FALLBACK_MESSAGES.default
+}
+
+async function request(path, { method = "GET", body, isFormData = false, signal, silent = false } = {}) {
   const headers = {}
   const token = getToken()
   if (token) headers["Authorization"] = `Bearer ${token}`
@@ -38,16 +49,11 @@ async function request(path, { method = "GET", body, isFormData = false, signal 
       signal,
     })
   } catch {
-    toast.error("Не удалось связаться с сервером. Проверьте подключение к интернету.")
-    throw new Error("network_error")
-  }
-
-  if (response.status === 401) {
-    clearSession()
-    if (!window.location.pathname.startsWith("/login")) {
-      window.location.href = "/login"
-    }
-    throw new Error("unauthorized")
+    const message = FALLBACK_MESSAGES.network
+    if (!silent) toast.error(message)
+    const error = new Error(message)
+    error.isNetworkError = true
+    throw error
   }
 
   if (response.status === 204) return null
@@ -62,12 +68,22 @@ async function request(path, { method = "GET", body, isFormData = false, signal 
     }
   }
 
+  if (response.status === 401) {
+    const message = typeof data?.detail === "string" ? data.detail : fallbackFor(401)
+    clearSession()
+    if (!window.location.pathname.startsWith("/login")) {
+      if (!silent) toast.error(message)
+      window.location.href = "/login"
+    }
+    const error = new Error(message)
+    error.status = 401
+    error.data = data
+    throw error
+  }
+
   if (!response.ok) {
-    const message =
-      typeof data?.detail === "string"
-        ? data.detail
-        : data?.error || "Что-то пошло не так. Попробуйте ещё раз."
-    toast.error(message)
+    const message = typeof data?.detail === "string" ? data.detail : fallbackFor(response.status)
+    if (!silent) toast.error(message)
     const error = new Error(message)
     error.status = response.status
     error.data = data

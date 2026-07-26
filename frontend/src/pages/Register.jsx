@@ -22,15 +22,17 @@ export default function Register() {
   const [password, setPassword] = useState("")
   const [company, setCompany] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [errorMessage, setErrorMessage] = useState(null)
 
   async function handleSubmit(event) {
     event.preventDefault()
+    setErrorMessage(null)
     setIsSubmitting(true)
     try {
-      await register({ email, password, name, company_name: company })
+      await register({ email, password, name, company_name: company }, { silent: true })
       navigate("/dashboard")
-    } catch {
-      // api client already shows a toast
+    } catch (error) {
+      setErrorMessage(error.message)
     } finally {
       setIsSubmitting(false)
     }
@@ -102,6 +104,11 @@ export default function Register() {
                 required
               />
             </div>
+            {errorMessage && (
+              <p className="text-sm text-destructive" role="alert">
+                {errorMessage}
+              </p>
+            )}
             <Button type="submit" className="w-full" disabled={isSubmitting}>
               {isSubmitting ? <Loader2 className="size-4 animate-spin" /> : "Зарегистрироваться"}
             </Button>

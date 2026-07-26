@@ -25,11 +25,15 @@ async def exchange_amocrm_code(code: str, referer_domain: str) -> dict:
         "code": code,
         "redirect_uri": settings.amocrm_redirect_uri,
     }
-    async with httpx.AsyncClient(timeout=30) as client:
-        response = await client.post(url, json=payload)
-        if response.status_code != 200:
-            raise AppError(400, "amocrm_auth_failed", "Не удалось авторизоваться в amoCRM")
-        return response.json()
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            response = await client.post(url, json=payload)
+    except httpx.RequestError as exc:
+        raise AppError(502, "amocrm_unreachable", "Не удалось связаться с amoCRM. Попробуйте позже") from exc
+
+    if response.status_code != 200:
+        raise AppError(400, "amocrm_auth_failed", "Не удалось авторизоваться в amoCRM")
+    return response.json()
 
 
 async def send_to_amocrm(connection: CrmConnection, client: Client, analysis: dict) -> None:
@@ -45,27 +49,30 @@ async def send_to_amocrm(connection: CrmConnection, client: Client, analysis: di
         }
     ]
 
-    async with httpx.AsyncClient(timeout=30) as http_client:
-        contact_response = await http_client.post(
-            f"{base_url}/api/v4/contacts", json=contact_payload, headers=headers
-        )
-        if contact_response.status_code not in (200, 201):
-            raise AppError(502, "amocrm_error", "Не удалось создать контакт в amoCRM")
+    try:
+        async with httpx.AsyncClient(timeout=30) as http_client:
+            contact_response = await http_client.post(
+                f"{base_url}/api/v4/contacts", json=contact_payload, headers=headers
+            )
+            if contact_response.status_code not in (200, 201):
+                raise AppError(502, "amocrm_error", "Не удалось создать контакт в amoCRM")
 
-        contact_id = contact_response.json()["_embedded"]["contacts"][0]["id"]
+            contact_id = contact_response.json()["_embedded"]["contacts"][0]["id"]
 
-        lead_payload = [
-            {
-                "name": f"Сделка: {client.company_name}",
-                "price": analysis.get("budget_max") or analysis.get("budget_min") or 0,
-                "_embedded": {"contacts": [{"id": contact_id}]},
-            }
-        ]
-        lead_response = await http_client.post(
-            f"{base_url}/api/v4/leads", json=lead_payload, headers=headers
-        )
-        if lead_response.status_code not in (200, 201):
-            raise AppError(502, "amocrm_error", "Не удалось создать сделку в amoCRM")
+            lead_payload = [
+                {
+                    "name": f"Сделка: {client.company_name}",
+                    "price": analysis.get("budget_max") or analysis.get("budget_min") or 0,
+                    "_embedded": {"contacts": [{"id": contact_id}]},
+                }
+            ]
+            lead_response = await http_client.post(
+                f"{base_url}/api/v4/leads", json=lead_payload, headers=headers
+            )
+            if lead_response.status_code not in (200, 201):
+                raise AppError(502, "amocrm_error", "Не удалось создать сделку в amoCRM")
+    except httpx.RequestError as exc:
+        raise AppError(502, "amocrm_unreachable", "Не удалось связаться с amoCRM. Попробуйте позже") from exc
 
 
 async def send_to_bitrix24(connection: CrmConnection, client: Client, analysis: dict) -> None:
@@ -73,31 +80,34 @@ async def send_to_bitrix24(connection: CrmConnection, client: Client, analysis: 
     if not webhook_url:
         raise AppError(400, "bitrix24_not_configured", "Webhook URL Bitrix24 не настроен")
 
-    async with httpx.AsyncClient(timeout=30) as http_client:
-        contact_response = await http_client.post(
-            f"{webhook_url.rstrip('/')}/crm.contact.add",
-            json={
-                "fields": {
-                    "NAME": client.contact_name,
-                    "COMPANY_TITLE": client.company_name,
-                    "PHONE": [{"VALUE": client.phone, "VALUE_TYPE": "WORK"}] if client.phone else None,
-                }
-            },
-        )
-        if contact_response.status_code != 200 or "result" not in contact_response.json():
-            raise AppError(502, "bitrix24_error", "Не удалось создать контакт в Bitrix24")
+    try:
+        async with httpx.AsyncClient(timeout=30) as http_client:
+            contact_response = await http_client.post(
+                f"{webhook_url.rstrip('/')}/crm.contact.add",
+                json={
+                    "fields": {
+                        "NAME": client.contact_name,
+                        "COMPANY_TITLE": client.company_name,
+                        "PHONE": [{"VALUE": client.phone, "VALUE_TYPE": "WORK"}] if client.phone else None,
+                    }
+                },
+            )
+            if contact_response.status_code != 200 or "result" not in contact_response.json():
+                raise AppError(502, "bitrix24_error", "Не удалось создать контакт в Bitrix24")
 
-        contact_id = contact_response.json()["result"]
+            contact_id = contact_response.json()["result"]
 
-        deal_response = await http_client.post(
-            f"{webhook_url.rstrip('/')}/crm.deal.add",
-            json={
-                "fields": {
-                    "TITLE": f"Сделка: {client.company_name}",
-                    "CONTACT_ID": contact_id,
-                    "OPPORTUNITY": analysis.get("budget_max") or analysis.get("budget_min") or 0,
-                }
-            },
-        )
-        if deal_response.status_code != 200 or "result" not in deal_response.json():
-            raise AppError(502, "bitrix24_error", "Не удалось создать сделку в Bitrix24")
+            deal_response = await http_client.post(
+                f"{webhook_url.rstrip('/')}/crm.deal.add",
+                json={
+                    "fields": {
+                        "TITLE": f"Сделка: {client.company_name}",
+                        "CONTACT_ID": contact_id,
+                        "OPPORTUNITY": analysis.get("budget_max") or analysis.get("budget_min") or 0,
+                    }
+                },
+            )
+            if deal_response.status_code != 200 or "result" not in deal_response.json():
+                raise AppError(502, "bitrix24_error", "Не удалось создать сделку в Bitrix24")
+    except httpx.RequestError as exc:
+        raise AppError(502, "bitrix24_unreachable", "Не удалось связаться с Bitrix24. Попробуйте позже") from exc

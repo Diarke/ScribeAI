@@ -38,8 +38,8 @@ export function AuthProvider({ children }) {
     }
   }, [token])
 
-  const login = useCallback(async (email, password) => {
-    const session = await api.post("/auth/login", { email, password })
+  const login = useCallback(async (email, password, { silent } = {}) => {
+    const session = await api.post("/auth/login", { email, password }, { silent })
     setSession(session)
     setToken(session.access_token)
     const me = await api.get("/auth/me")
@@ -47,8 +47,12 @@ export function AuthProvider({ children }) {
     return me
   }, [])
 
-  const register = useCallback(async ({ email, password, name, company_name }) => {
-    const session = await api.post("/auth/register", { email, password, name, company_name })
+  const register = useCallback(async ({ email, password, name, company_name }, { silent } = {}) => {
+    const session = await api.post(
+      "/auth/register",
+      { email, password, name, company_name },
+      { silent }
+    )
     setSession(session)
     setToken(session.access_token)
     const me = await api.get("/auth/me")

@@ -53,10 +53,16 @@ async def register(payload: RegisterRequest, db: AsyncSession = Depends(get_db))
         await db.rollback()
         await supabase_service.delete_auth_user(auth_user_id)
         raise AppError(400, "email_taken", "Пользователь с таким email уже зарегистрирован") from None
-    except Exception:
+    except AppError:
         await db.rollback()
         await supabase_service.delete_auth_user(auth_user_id)
         raise
+    except Exception as exc:
+        await db.rollback()
+        await supabase_service.delete_auth_user(auth_user_id)
+        raise AppError(
+            500, "registration_failed", "Не удалось завершить регистрацию. Попробуйте позже"
+        ) from exc
 
     session = await supabase_service.sign_in_with_password(payload.email, payload.password)
     return TokenResponse(access_token=session.access_token, refresh_token=session.refresh_token)
