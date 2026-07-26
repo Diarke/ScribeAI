@@ -1,6 +1,7 @@
 import { useRef, useState } from "react"
 import { format } from "date-fns"
 import { ru } from "date-fns/locale"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { UploadCloud, FileAudio, Loader2, CalendarIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -30,12 +31,19 @@ export default function CallUploadForm({
   submitLabel = "Начать обработку",
 }) {
   const fileInputRef = useRef(null)
+  const queryClient = useQueryClient()
 
   const [file, setFile] = useState(null)
   const [isDragging, setIsDragging] = useState(false)
   const [clientName, setClientName] = useState("")
   const [callDate, setCallDate] = useState(undefined)
-  const [isProcessing, setIsProcessing] = useState(false)
+
+  const uploadMutation = useMutation({
+    mutationFn: (formData) => api.postForm("/calls/upload", formData),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["clients"] })
+    },
+  })
 
   function handleDrop(event) {
     event.preventDefault()
@@ -53,7 +61,6 @@ export default function CallUploadForm({
     event.preventDefault()
     if (!file || !callDate) return
 
-    setIsProcessing(true)
     try {
       const durationSeconds = await readAudioDurationSeconds(file)
 
@@ -67,12 +74,10 @@ export default function CallUploadForm({
         formData.append("client_name", clientName)
       }
 
-      const response = await api.postForm("/calls/upload", formData)
+      const response = await uploadMutation.mutateAsync(formData)
       onComplete(response)
     } catch {
       // api client already shows a toast
-    } finally {
-      setIsProcessing(false)
     }
   }
 
@@ -170,9 +175,9 @@ export default function CallUploadForm({
         type="submit"
         size="lg"
         className="w-full"
-        disabled={isProcessing || !callDate || !file}
+        disabled={uploadMutation.isPending || !callDate || !file}
       >
-        {isProcessing ? (
+        {uploadMutation.isPending ? (
           <>
             <Loader2 className="size-4 animate-spin" />
             Загрузка...

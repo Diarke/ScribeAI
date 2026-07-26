@@ -12,10 +12,11 @@ import {
   CardFooter,
 } from "@/components/ui/card"
 import Logo from "@/components/Logo"
-import { login } from "@/lib/auth"
+import { useAuth } from "@/lib/AuthContext"
 
 export default function Login() {
   const navigate = useNavigate()
+  const { login } = useAuth()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)

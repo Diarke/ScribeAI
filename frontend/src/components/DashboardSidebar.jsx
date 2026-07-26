@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 import { Phone, BarChart3, Settings, LogOut, ChevronsUpDown, User, CreditCard } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -10,7 +9,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
 import Logo from "@/components/Logo"
-import { getMe, logout } from "@/lib/auth"
+import { useAuth } from "@/lib/AuthContext"
 
 const navItems = [
   { label: "Звонки", icon: Phone, to: "/dashboard" },
@@ -45,23 +44,10 @@ function getInitials(name) {
 export default function DashboardSidebar() {
   const navigate = useNavigate()
   const location = useLocation()
-  const [user, setUser] = useState(null)
-
-  useEffect(() => {
-    let cancelled = false
-    getMe()
-      .then((data) => {
-        if (!cancelled) setUser(data)
-      })
-      .catch(() => {})
-    return () => {
-      cancelled = true
-    }
-  }, [])
+  const { user, logout } = useAuth()
 
   async function handleLogout() {
     await logout()
-    navigate("/login")
   }
 
   return (

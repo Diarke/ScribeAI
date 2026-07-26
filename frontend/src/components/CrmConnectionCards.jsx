@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { useMutation } from "@tanstack/react-query"
 import { Check, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -27,36 +28,30 @@ export const crmProviders = [
 ]
 
 export default function CrmConnectionCards({ connected, onConnect }) {
-  const [isConnectingAmo, setIsConnectingAmo] = useState(false)
   const [bitrixDialogOpen, setBitrixDialogOpen] = useState(false)
   const [webhookUrl, setWebhookUrl] = useState("")
   const [domain, setDomain] = useState("")
-  const [isConnectingBitrix, setIsConnectingBitrix] = useState(false)
 
-  async function handleConnectAmo() {
-    setIsConnectingAmo(true)
-    try {
-      const response = await api.post("/crm/amocrm/connect")
+  const connectAmoMutation = useMutation({
+    mutationFn: () => api.post("/crm/amocrm/connect"),
+    onSuccess: (response) => {
       window.location.href = response.auth_url
-    } catch {
-      setIsConnectingAmo(false)
-    }
-  }
+    },
+  })
 
-  async function handleConnectBitrix(event) {
-    event.preventDefault()
-    setIsConnectingBitrix(true)
-    try {
-      await api.post("/crm/bitrix24/connect", { webhook_url: webhookUrl, domain })
+  const connectBitrixMutation = useMutation({
+    mutationFn: () => api.post("/crm/bitrix24/connect", { webhook_url: webhookUrl, domain }),
+    onSuccess: () => {
       onConnect("bitrix24")
       setBitrixDialogOpen(false)
       setWebhookUrl("")
       setDomain("")
-    } catch {
-      // api client already shows a toast
-    } finally {
-      setIsConnectingBitrix(false)
-    }
+    },
+  })
+
+  function handleConnectBitrix(event) {
+    event.preventDefault()
+    connectBitrixMutation.mutate()
   }
 
   return (
@@ -97,22 +92,22 @@ export default function CrmConnectionCards({ connected, onConnect }) {
                     placeholder="https://company.bitrix24.ru/rest/1/xxxx/"
                     required
                   />
-                  <Button type="submit" className="mt-2 w-full" disabled={isConnectingBitrix}>
-                    {isConnectingBitrix ? <Loader2 className="size-4 animate-spin" /> : "Сохранить"}
+                  <Button type="submit" className="mt-2 w-full" disabled={connectBitrixMutation.isPending}>
+                    {connectBitrixMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : "Сохранить"}
                   </Button>
                 </form>
               ) : (
                 <Button
                   className="w-full"
                   variant={isConnected ? "outline" : "default"}
-                  disabled={isConnected || isConnectingAmo}
+                  disabled={isConnected || connectAmoMutation.isPending}
                   onClick={() =>
-                    crm.id === "amocrm" ? handleConnectAmo() : setBitrixDialogOpen(true)
+                    crm.id === "amocrm" ? connectAmoMutation.mutate() : setBitrixDialogOpen(true)
                   }
                 >
                   {isConnected ? (
                     "Подключено"
-                  ) : crm.id === "amocrm" && isConnectingAmo ? (
+                  ) : crm.id === "amocrm" && connectAmoMutation.isPending ? (
                     <Loader2 className="size-4 animate-spin" />
                   ) : (
                     "Подключить"

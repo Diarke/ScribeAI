@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import { toast } from "sonner"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   CheckCircle2,
   Send,
@@ -64,79 +65,119 @@ const quickPrompts = ["Главные возражения", "Итоги все�
 export default function ClientDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const noteFileInputRef = useRef(null)
   const chatFileInputRef = useRef(null)
   const messagesEndRef = useRef(null)
 
-  const [client, setClient] = useState(null)
-  const [isLoading, setIsLoading] = useState(true)
-
   const [crmDialogOpen, setCrmDialogOpen] = useState(false)
-  const [isSendingToCrm, setIsSendingToCrm] = useState(false)
   const [proposalDialogOpen, setProposalDialogOpen] = useState(false)
   const [proposalText, setProposalText] = useState("")
-  const [isGeneratingProposal, setIsGeneratingProposal] = useState(false)
   const [addCallDialogOpen, setAddCallDialogOpen] = useState(false)
   const [attachmentPreview, setAttachmentPreview] = useState(null)
 
-  const [messages, setMessages] = useState([])
-  const [isChatLoading, setIsChatLoading] = useState(true)
   const [chatInput, setChatInput] = useState("")
   const [isAssistantTyping, setIsAssistantTyping] = useState(false)
 
   const [noteText, setNoteText] = useState("")
   const [noteAttachment, setNoteAttachment] = useState(null)
-  const [savedNotes, setSavedNotes] = useState([])
-  const [isNotesLoading, setIsNotesLoading] = useState(true)
-  const [isSavingNote, setIsSavingNote] = useState(false)
 
-  useEffect(() => {
-    let cancelled = false
+  const clientQuery = useQuery({
+    queryKey: ["client", id],
+    queryFn: () => api.get(`/clients/${id}`),
+    staleTime: 30_000,
+  })
 
-    async function load() {
-      setIsLoading(true)
-      setIsChatLoading(true)
-      setIsNotesLoading(true)
-      try {
-        const clientData = await api.get(`/clients/${id}`)
-        if (cancelled) return
-        setClient(clientData)
-      } catch {
-        if (!cancelled) setClient(null)
-      } finally {
-        if (!cancelled) setIsLoading(false)
-      }
+  const chatQuery = useQuery({
+    queryKey: ["chat", id],
+    queryFn: () => api.get(`/clients/${id}/chat`),
+    staleTime: 0,
+  })
 
-      try {
-        const chatMessages = await api.get(`/clients/${id}/chat`)
-        if (!cancelled) setMessages(chatMessages)
-      } catch {
-        // toast already shown
-      } finally {
-        if (!cancelled) setIsChatLoading(false)
-      }
+  const notesQuery = useQuery({
+    queryKey: ["notes", id],
+    queryFn: () => api.get(`/clients/${id}/notes`),
+    staleTime: 10_000,
+  })
 
-      try {
-        const notes = await api.get(`/clients/${id}/notes`)
-        if (!cancelled) setSavedNotes(notes)
-      } catch {
-        // toast already shown
-      } finally {
-        if (!cancelled) setIsNotesLoading(false)
-      }
-    }
-
-    load()
-    return () => {
-      cancelled = true
-    }
-  }, [id])
+  const client = clientQuery.data
+  const messages = chatQuery.data ?? []
+  const savedNotes = notesQuery.data ?? []
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ block: "end" })
   }, [messages, isAssistantTyping])
 
-  if (isLoading) {
+  const favoriteMutation = useMutation({
+    mutationFn: () => api.patch(`/clients/${id}/favorite`),
+    onMutate: async () => {
+      queryClient.setQueryData(["client", id], (prev) =>
+        prev ? { ...prev, is_favorite: !prev.is_favorite } : prev
+      )
+    },
+    onError: () => {
+      queryClient.setQueryData(["client", id], (prev) =>
+        prev ? { ...prev, is_favorite: !prev.is_favorite } : prev
+      )
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["clients"] })
+    },
+  })
+
+  const sendMessageMutation = useMutation({
+    mutationFn: (message) => api.post(`/clients/${id}/chat`, { message }),
+    onSuccess: (response) => {
+      queryClient.setQueryData(["chat", id], (prev) => [
+        ...(prev ?? []),
+        response.user_message,
+        response.assistant_message,
+      ])
+    },
+  })
+
+  const chatAttachmentMutation = useMutation({
+    mutationFn: (formData) => api.postForm(`/clients/${id}/chat/attachment`, formData),
+    onSuccess: (uploaded) => {
+      queryClient.setQueryData(["chat", id], (prev) => [
+        ...(prev ?? []),
+        {
+          id: `temp-${Date.now()}`,
+          role: "user",
+          content: "",
+          attachment_url: uploaded.url,
+          attachment_name: uploaded.name,
+        },
+      ])
+    },
+  })
+
+  const saveNoteMutation = useMutation({
+    mutationFn: (formData) => api.postForm(`/clients/${id}/notes`, formData),
+    onSuccess: (note) => {
+      queryClient.setQueryData(["notes", id], (prev) => [note, ...(prev ?? [])])
+    },
+  })
+
+  const sendToCrmMutation = useMutation({
+    mutationFn: (provider) => api.post(`/clients/${id}/send-to-crm?provider=${provider}`),
+    onSuccess: () => {
+      toast.success("Карточка клиента успешно передана в CRM")
+      setCrmDialogOpen(false)
+    },
+  })
+
+  const generateProposalMutation = useMutation({
+    mutationFn: () => api.post(`/clients/${id}/generate-proposal`),
+    onSuccess: (response) => {
+      setProposalText(response.content)
+    },
+    onError: () => {
+      setProposalDialogOpen(false)
+    },
+  })
+
+  if (clientQuery.isLoading) {
     return (
       <main className="mx-auto flex max-w-7xl flex-col gap-6 px-6 py-8">
         <Skeleton className="h-10 w-64" />
@@ -161,22 +202,10 @@ export default function ClientDetail() {
     const text = chatInput.trim()
     if (!text) return
 
-    setMessages((prev) => [
-      ...prev,
-      { id: `temp-${Date.now()}`, role: "user", content: text },
-    ])
     setChatInput("")
     setIsAssistantTyping(true)
-
     try {
-      const response = await api.post(`/clients/${id}/chat`, { message: text })
-      setMessages((prev) => [
-        ...prev.filter((m) => !String(m.id).startsWith("temp-")),
-        response.user_message,
-        response.assistant_message,
-      ])
-    } catch {
-      setMessages((prev) => prev.filter((m) => !String(m.id).startsWith("temp-")))
+      await sendMessageMutation.mutateAsync(text)
     } finally {
       setIsAssistantTyping(false)
     }
@@ -206,20 +235,9 @@ export default function ClientDetail() {
     try {
       const formData = new FormData()
       formData.append("file", file)
-      const uploaded = await api.postForm(`/clients/${id}/chat/attachment`, formData)
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `temp-${Date.now()}`,
-          role: "user",
-          content: "",
-          attachment_url: uploaded.url,
-          attachment_name: uploaded.name,
-        },
-      ])
+      await chatAttachmentMutation.mutateAsync(formData)
     } catch {
-      // toast already shown
+      // api client already shows a toast
     } finally {
       setIsAssistantTyping(false)
     }
@@ -244,61 +262,28 @@ export default function ClientDetail() {
     const text = noteText.trim()
     if (!text) return
 
-    setIsSavingNote(true)
     try {
       const formData = new FormData()
       formData.append("text", text)
       if (noteAttachment) formData.append("file", noteAttachment)
 
-      const note = await api.postForm(`/clients/${id}/notes`, formData)
-      setSavedNotes((prev) => [note, ...prev])
+      await saveNoteMutation.mutateAsync(formData)
       setNoteText("")
       handleRemoveAttachment()
     } catch {
-      // toast already shown
-    } finally {
-      setIsSavingNote(false)
-    }
-  }
-
-  async function handleToggleFavorite() {
-    setClient((prev) => ({ ...prev, is_favorite: !prev.is_favorite }))
-    try {
-      await api.patch(`/clients/${id}/favorite`)
-    } catch {
-      setClient((prev) => ({ ...prev, is_favorite: !prev.is_favorite }))
+      // api client already shows a toast
     }
   }
 
   function handleAddCall(call) {
     setAddCallDialogOpen(false)
+    queryClient.invalidateQueries({ queryKey: ["client", id] })
     navigate(`/calls/${call.id}`)
   }
 
-  async function handleSendToCrm(provider) {
-    setIsSendingToCrm(true)
-    try {
-      await api.post(`/clients/${id}/send-to-crm?provider=${provider}`)
-      toast.success("Карточка клиента успешно передана в CRM")
-      setCrmDialogOpen(false)
-    } catch {
-      // api client already shows a toast
-    } finally {
-      setIsSendingToCrm(false)
-    }
-  }
-
-  async function handleOpenProposalDialog() {
+  function handleOpenProposalDialog() {
     setProposalDialogOpen(true)
-    setIsGeneratingProposal(true)
-    try {
-      const response = await api.post(`/clients/${id}/generate-proposal`)
-      setProposalText(response.content)
-    } catch {
-      setProposalDialogOpen(false)
-    } finally {
-      setIsGeneratingProposal(false)
-    }
+    generateProposalMutation.mutate()
   }
 
   const clientCalls = client.calls
@@ -330,7 +315,7 @@ export default function ClientDetail() {
             <h1 className="text-2xl font-semibold tracking-tight">{client.company_name}</h1>
             <button
               type="button"
-              onClick={handleToggleFavorite}
+              onClick={() => favoriteMutation.mutate()}
               aria-label={client.is_favorite ? "Убрать из избранного" : "В избранное"}
               title={client.is_favorite ? "Убрать из избранного" : "В избранное"}
               className="flex size-8 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-accent hover:text-amber-400"
@@ -498,14 +483,14 @@ export default function ClientDetail() {
                 </p>
 
                 <div className="flex flex-1 flex-col gap-3 overflow-y-auto pr-1">
-                  {isChatLoading && (
+                  {chatQuery.isLoading && (
                     <>
                       <Skeleton className="h-10 w-3/4" />
                       <Skeleton className="ml-auto h-10 w-2/3" />
                     </>
                   )}
 
-                  {!isChatLoading && messages.length === 0 && (
+                  {!chatQuery.isLoading && messages.length === 0 && (
                     <p className="text-sm text-muted-foreground">
                       Спрашивайте про бюджет, боли, возражения или следующие шаги по этому клиенту.
                     </p>
@@ -565,7 +550,7 @@ export default function ClientDetail() {
                   <div ref={messagesEndRef} />
                 </div>
 
-                {messages.length === 0 && !isChatLoading && (
+                {messages.length === 0 && !chatQuery.isLoading && (
                   <div className="flex shrink-0 flex-wrap gap-2">
                     {quickPrompts.map((prompt) => (
                       <button
@@ -661,26 +646,30 @@ export default function ClientDetail() {
                   <Paperclip className="size-4" />
                   Прикрепить файл
                 </Button>
-                <Button type="submit" size="sm" disabled={!noteText.trim() || isSavingNote}>
-                  {isSavingNote ? <Loader2 className="size-4 animate-spin" /> : "Сохранить заметку"}
+                <Button type="submit" size="sm" disabled={!noteText.trim() || saveNoteMutation.isPending}>
+                  {saveNoteMutation.isPending ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    "Сохранить заметку"
+                  )}
                 </Button>
               </div>
             </form>
 
-            {isNotesLoading && (
+            {notesQuery.isLoading && (
               <div className="mt-6 flex flex-col gap-3 border-t pt-6">
                 <Skeleton className="h-16 w-full" />
                 <Skeleton className="h-16 w-full" />
               </div>
             )}
 
-            {!isNotesLoading && savedNotes.length === 0 && (
+            {!notesQuery.isLoading && savedNotes.length === 0 && (
               <p className="mt-6 border-t pt-6 text-center text-sm text-muted-foreground">
                 Заметок пока нет
               </p>
             )}
 
-            {!isNotesLoading && savedNotes.length > 0 && (
+            {!notesQuery.isLoading && savedNotes.length > 0 && (
               <div className="mt-6 flex flex-col gap-3 border-t pt-6">
                 {savedNotes.map((note) => {
                   const Icon = note.attachment_url ? getAttachmentIcon(note.attachment_type) : null
@@ -732,15 +721,15 @@ export default function ClientDetail() {
           <div className="flex flex-col gap-2">
             <Button
               variant="outline"
-              disabled={isSendingToCrm}
-              onClick={() => handleSendToCrm("amocrm")}
+              disabled={sendToCrmMutation.isPending}
+              onClick={() => sendToCrmMutation.mutate("amocrm")}
             >
               amoCRM
             </Button>
             <Button
               variant="outline"
-              disabled={isSendingToCrm}
-              onClick={() => handleSendToCrm("bitrix24")}
+              disabled={sendToCrmMutation.isPending}
+              onClick={() => sendToCrmMutation.mutate("bitrix24")}
             >
               Bitrix24
             </Button>
@@ -761,7 +750,7 @@ export default function ClientDetail() {
               Черновик сгенерирован на основе всех звонков с клиентом. Вы можете отредактировать текст перед отправкой.
             </DialogDescription>
           </DialogHeader>
-          {isGeneratingProposal ? (
+          {generateProposalMutation.isPending ? (
             <div className="flex min-h-64 items-center justify-center">
               <Loader2 className="size-6 animate-spin text-muted-foreground" />
             </div>
@@ -776,7 +765,7 @@ export default function ClientDetail() {
             <DialogClose asChild>
               <Button variant="outline">Закрыть</Button>
             </DialogClose>
-            <Button disabled={isGeneratingProposal}>Скачать КП</Button>
+            <Button disabled={generateProposalMutation.isPending}>Скачать КП</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

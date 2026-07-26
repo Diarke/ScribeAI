@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { useSearchParams } from "react-router-dom"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { UserPlus, MoreHorizontal, UserCog, UserMinus, Mail, Loader2, CheckCircle2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -81,6 +82,7 @@ function RoleLabel({ role }) {
 export default function Settings() {
   const [searchParams, setSearchParams] = useSearchParams()
   const activeTab = searchParams.get("tab") || "general"
+  const queryClient = useQueryClient()
 
   const [language, setLanguage] = useState("ru")
   const [timezone, setTimezone] = useState("almaty")
@@ -89,21 +91,9 @@ export default function Settings() {
   const [notifyEmailDigest, setNotifyEmailDigest] = useState(false)
   const [notifyBrowser, setNotifyBrowser] = useState(true)
 
-  const [crmConnected, setCrmConnected] = useState({})
-  const [isCrmLoading, setIsCrmLoading] = useState(true)
-
-  const [teamMembers, setTeamMembers] = useState([])
-  const [pendingInvites, setPendingInvites] = useState([])
-  const [isTeamLoading, setIsTeamLoading] = useState(true)
   const [inviteOpen, setInviteOpen] = useState(false)
   const [inviteEmail, setInviteEmail] = useState("")
   const [inviteRole, setInviteRole] = useState("manager")
-
-  const [subscription, setSubscription] = useState(null)
-  const [payments, setPayments] = useState([])
-  const [isBillingLoading, setIsBillingLoading] = useState(true)
-  const [isChangingPlan, setIsChangingPlan] = useState(false)
-  const [isCancelling, setIsCancelling] = useState(false)
 
   const [planToConfirm, setPlanToConfirm] = useState(null)
   const [planChangeSuccess, setPlanChangeSuccess] = useState(null)
@@ -113,130 +103,143 @@ export default function Settings() {
   const [enterpriseEmail, setEnterpriseEmail] = useState("")
   const [enterpriseComment, setEnterpriseComment] = useState("")
 
-  useEffect(() => {
-    let cancelled = false
+  const subscriptionQuery = useQuery({
+    queryKey: ["billing", "subscription"],
+    queryFn: () => api.get("/billing/subscription"),
+    staleTime: 30_000,
+  })
 
-    api
-      .get("/billing/subscription")
-      .then((data) => {
-        if (!cancelled) setSubscription(data)
-      })
-      .catch(() => {})
+  const paymentsQuery = useQuery({
+    queryKey: ["billing", "payments"],
+    queryFn: () => api.get("/billing/payments"),
+    staleTime: 30_000,
+  })
 
-    api
-      .get("/billing/payments")
-      .then((data) => {
-        if (!cancelled) setPayments(data)
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setIsBillingLoading(false)
-      })
+  const crmStatusQuery = useQuery({
+    queryKey: ["crm", "status"],
+    queryFn: () => api.get("/crm/status"),
+    staleTime: 30_000,
+  })
 
-    api
-      .get("/crm/status")
-      .then((data) => {
-        if (cancelled) return
-        const map = {}
-        data.connections.forEach((connection) => {
-          map[connection.provider] = true
-        })
-        setCrmConnected(map)
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setIsCrmLoading(false)
-      })
+  const teamQuery = useQuery({
+    queryKey: ["team"],
+    queryFn: () => api.get("/team"),
+    staleTime: 30_000,
+  })
 
-    api
-      .get("/team")
-      .then((data) => {
-        if (cancelled) return
-        setTeamMembers(data.members)
-        setPendingInvites(data.pending_invites)
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setIsTeamLoading(false)
-      })
+  const subscription = subscriptionQuery.data
+  const payments = paymentsQuery.data ?? []
+  const crmConnected = {}
+  ;(crmStatusQuery.data?.connections ?? []).forEach((connection) => {
+    crmConnected[connection.provider] = true
+  })
+  const teamMembers = teamQuery.data?.members ?? []
+  const pendingInvites = teamQuery.data?.pending_invites ?? []
+  const isBillingLoading = subscriptionQuery.isLoading || paymentsQuery.isLoading
+  const isCrmLoading = crmStatusQuery.isLoading
+  const isTeamLoading = teamQuery.isLoading
 
-    return () => {
-      cancelled = true
-    }
-  }, [])
+  const inviteMutation = useMutation({
+    mutationFn: ({ email, role }) => api.post("/team/invite", { email, role }),
+    onSuccess: (invite, { email }) => {
+      queryClient.setQueryData(["team"], (prev) =>
+        prev ? { ...prev, pending_invites: [...prev.pending_invites, invite] } : prev
+      )
+      toast.success(`Приглашение отправлено на ${email}`)
+      setInviteOpen(false)
+      setInviteEmail("")
+      setInviteRole("manager")
+    },
+  })
+
+  const changeRoleMutation = useMutation({
+    mutationFn: ({ memberId, role }) => api.patch(`/team/members/${memberId}/role`, { role }),
+    onMutate: async ({ memberId, role }) => {
+      queryClient.setQueryData(["team"], (prev) =>
+        prev
+          ? {
+              ...prev,
+              members: prev.members.map((m) => (m.id === memberId ? { ...m, role } : m)),
+            }
+          : prev
+      )
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["team"] }),
+  })
+
+  const removeMemberMutation = useMutation({
+    mutationFn: (memberId) => api.delete(`/team/members/${memberId}`),
+    onMutate: async (memberId) => {
+      queryClient.setQueryData(["team"], (prev) =>
+        prev ? { ...prev, members: prev.members.filter((m) => m.id !== memberId) } : prev
+      )
+    },
+    onError: () => queryClient.invalidateQueries({ queryKey: ["team"] }),
+  })
+
+  const cancelInviteMutation = useMutation({
+    mutationFn: (inviteId) => api.delete(`/team/invite/${inviteId}`),
+    onMutate: async (inviteId) => {
+      queryClient.setQueryData(["team"], (prev) =>
+        prev
+          ? { ...prev, pending_invites: prev.pending_invites.filter((i) => i.id !== inviteId) }
+          : prev
+      )
+    },
+    onError: () => queryClient.invalidateQueries({ queryKey: ["team"] }),
+  })
+
+  const changePlanMutation = useMutation({
+    mutationFn: (plan) =>
+      api.post("/billing/change-plan", {
+        plan: plan.value,
+        billing_period: subscription?.billing_period ?? "monthly",
+      }),
+    onSuccess: (updated, plan) => {
+      queryClient.setQueryData(["billing", "subscription"], updated)
+      setPlanChangeSuccess(plan)
+      setPlanToConfirm(null)
+    },
+  })
+
+  const cancelSubscriptionMutation = useMutation({
+    mutationFn: () => api.post("/billing/cancel"),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(["billing", "subscription"], updated)
+      toast.success("Подписка отменена")
+    },
+  })
 
   function handleTabChange(value) {
     setSearchParams(value === "general" ? {} : { tab: value })
   }
 
-  function handleConnectCrm(id) {
-    setCrmConnected((prev) => ({ ...prev, [id]: true }))
+  function handleConnectCrm() {
+    queryClient.invalidateQueries({ queryKey: ["crm", "status"] })
   }
 
-  async function handleInviteSubmit(event) {
+  function handleInviteSubmit(event) {
     event.preventDefault()
     const email = inviteEmail.trim()
     if (!email) return
-
-    try {
-      const invite = await api.post("/team/invite", { email, role: inviteRole })
-      setPendingInvites((prev) => [...prev, invite])
-      toast.success(`Приглашение отправлено на ${email}`)
-      setInviteOpen(false)
-      setInviteEmail("")
-      setInviteRole("manager")
-    } catch {
-      // api client already shows a toast
-    }
+    inviteMutation.mutate({ email, role: inviteRole })
   }
 
-  async function handleChangeRole(memberId, role) {
-    setTeamMembers((prev) =>
-      prev.map((member) => (member.id === memberId ? { ...member, role } : member))
-    )
-    try {
-      await api.patch(`/team/members/${memberId}/role`, { role })
-    } catch {
-      // toast already shown; leave optimistic value, reload would resync
-    }
+  function handleChangeRole(memberId, role) {
+    changeRoleMutation.mutate({ memberId, role })
   }
 
-  async function handleRemoveMember(memberId) {
-    const previous = teamMembers
-    setTeamMembers((prev) => prev.filter((member) => member.id !== memberId))
-    try {
-      await api.delete(`/team/members/${memberId}`)
-    } catch {
-      setTeamMembers(previous)
-    }
+  function handleRemoveMember(memberId) {
+    removeMemberMutation.mutate(memberId)
   }
 
-  async function handleCancelInvite(inviteId) {
-    const previous = pendingInvites
-    setPendingInvites((prev) => prev.filter((invite) => invite.id !== inviteId))
-    try {
-      await api.delete(`/team/invite/${inviteId}`)
-    } catch {
-      setPendingInvites(previous)
-    }
+  function handleCancelInvite(inviteId) {
+    cancelInviteMutation.mutate(inviteId)
   }
 
-  async function handleConfirmChangePlan() {
+  function handleConfirmChangePlan() {
     if (!planToConfirm) return
-    setIsChangingPlan(true)
-    try {
-      const updated = await api.post("/billing/change-plan", {
-        plan: planToConfirm.value,
-        billing_period: subscription?.billing_period ?? "monthly",
-      })
-      setSubscription(updated)
-      setPlanChangeSuccess(planToConfirm)
-      setPlanToConfirm(null)
-    } catch {
-      // api client already shows a toast
-    } finally {
-      setIsChangingPlan(false)
-    }
+    changePlanMutation.mutate(planToConfirm)
   }
 
   function handleEnterpriseSubmit(event) {
@@ -248,17 +251,8 @@ export default function Settings() {
     setEnterpriseComment("")
   }
 
-  async function handleCancelSubscription() {
-    setIsCancelling(true)
-    try {
-      const updated = await api.post("/billing/cancel")
-      setSubscription(updated)
-      toast.success("Подписка отменена")
-    } catch {
-      // api client already shows a toast
-    } finally {
-      setIsCancelling(false)
-    }
+  function handleCancelSubscription() {
+    cancelSubscriptionMutation.mutate()
   }
 
   return (
@@ -519,7 +513,7 @@ export default function Settings() {
                               key={plan.value}
                               size="sm"
                               variant={subscription.plan === plan.value ? "default" : "outline"}
-                              disabled={isChangingPlan || subscription.plan === plan.value}
+                              disabled={changePlanMutation.isPending || subscription.plan === plan.value}
                               onClick={() => setPlanToConfirm(plan)}
                             >
                               Перейти на {plan.label}
@@ -534,10 +528,10 @@ export default function Settings() {
                             variant="destructive"
                             size="sm"
                             className="w-fit"
-                            disabled={isCancelling}
+                            disabled={cancelSubscriptionMutation.isPending}
                             onClick={handleCancelSubscription}
                           >
-                            {isCancelling ? <Loader2 className="size-4 animate-spin" /> : "Отменить подписку"}
+                            {cancelSubscriptionMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : "Отменить подписку"}
                           </Button>
                         )}
                       </>
@@ -637,12 +631,12 @@ export default function Settings() {
           </DialogHeader>
           <DialogFooter>
             <DialogClose asChild>
-              <Button variant="outline" disabled={isChangingPlan}>
+              <Button variant="outline" disabled={changePlanMutation.isPending}>
                 Отмена
               </Button>
             </DialogClose>
-            <Button onClick={handleConfirmChangePlan} disabled={isChangingPlan}>
-              {isChangingPlan ? <Loader2 className="size-4 animate-spin" /> : "Подтвердить"}
+            <Button onClick={handleConfirmChangePlan} disabled={changePlanMutation.isPending}>
+              {changePlanMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : "Подтвердить"}
             </Button>
           </DialogFooter>
         </DialogContent>

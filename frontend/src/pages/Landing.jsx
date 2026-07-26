@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
 import Logo from "@/components/Logo"
+import { useAuth } from "@/lib/AuthContext"
 
 const navLinks = [
   { label: "Возможности", href: "#features" },
@@ -180,6 +181,7 @@ function formatTenge(amount) {
 
 export default function Landing() {
   const [isYearly, setIsYearly] = useState(false)
+  const { isAuthenticated } = useAuth()
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -200,12 +202,20 @@ export default function Landing() {
           </nav>
 
           <div className="flex items-center gap-3">
-            <Button asChild variant="outline">
-              <Link to="/login">Войти</Link>
-            </Button>
-            <Button asChild>
-              <Link to="/register">Начать бесплатно</Link>
-            </Button>
+            {isAuthenticated ? (
+              <Button asChild>
+                <Link to="/dashboard">В личный кабинет</Link>
+              </Button>
+            ) : (
+              <>
+                <Button asChild variant="outline">
+                  <Link to="/login">Войти</Link>
+                </Button>
+                <Button asChild>
+                  <Link to="/register">Начать бесплатно</Link>
+                </Button>
+              </>
+            )}
           </div>
         </div>
       </header>

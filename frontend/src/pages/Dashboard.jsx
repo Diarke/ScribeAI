@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { parseISO } from "date-fns"
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   Upload,
   Search,
@@ -90,65 +91,54 @@ function SortButton({ label, sortKey, sort, onSort }) {
 
 export default function Dashboard() {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
 
-  const [rows, setRows] = useState([])
-  const [isLoading, setIsLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
   const [onlyFavorites, setOnlyFavorites] = useState(false)
   const [statusFilter, setStatusFilter] = useState("all")
   const [sort, setSort] = useState({ key: null, direction: "asc" })
 
-  useEffect(() => {
-    let cancelled = false
+  const clientsQuery = useQuery({
+    queryKey: ["clients"],
+    queryFn: () => api.get("/clients"),
+    staleTime: 30_000,
+  })
 
-    async function load() {
-      setIsLoading(true)
-      try {
-        const clients = await api.get("/clients")
-        const details = await Promise.all(
-          clients.map((client) =>
-            api.get(`/clients/${client.id}`).catch(() => null)
-          )
-        )
-        if (cancelled) return
+  const clientIds = (clientsQuery.data ?? []).map((c) => c.id)
+  const detailQueries = useQueries({
+    queries: clientIds.map((id) => ({
+      queryKey: ["client", id],
+      queryFn: () => api.get(`/clients/${id}`),
+      staleTime: 30_000,
+      enabled: Boolean(clientsQuery.data),
+    })),
+  })
 
-        const nextRows = []
-        details.forEach((detail) => {
-          if (!detail) return
-          detail.calls.forEach((call) => {
-            nextRows.push({ call, client: detail })
-          })
-        })
-        setRows(nextRows)
-      } finally {
-        if (!cancelled) setIsLoading(false)
-      }
-    }
+  const isLoading = clientsQuery.isLoading || (clientIds.length > 0 && detailQueries.some((q) => q.isLoading))
 
-    load()
-    return () => {
-      cancelled = true
-    }
-  }, [])
+  const rows = useMemo(() => {
+    const nextRows = []
+    detailQueries.forEach((q) => {
+      if (!q.data) return
+      q.data.calls.forEach((call) => {
+        nextRows.push({ call, client: q.data })
+      })
+    })
+    return nextRows
+  }, [detailQueries])
 
   async function handleToggleFavorite(clientId, event) {
     event.stopPropagation()
-    setRows((prev) =>
-      prev.map((row) =>
-        row.client.id === clientId
-          ? { ...row, client: { ...row.client, is_favorite: !row.client.is_favorite } }
-          : row
-      )
+    queryClient.setQueryData(["client", clientId], (prev) =>
+      prev ? { ...prev, is_favorite: !prev.is_favorite } : prev
     )
     try {
       await api.patch(`/clients/${clientId}/favorite`)
+      queryClient.invalidateQueries({ queryKey: ["client", clientId] })
+      queryClient.invalidateQueries({ queryKey: ["clients"] })
     } catch {
-      setRows((prev) =>
-        prev.map((row) =>
-          row.client.id === clientId
-            ? { ...row, client: { ...row.client, is_favorite: !row.client.is_favorite } }
-            : row
-        )
+      queryClient.setQueryData(["client", clientId], (prev) =>
+        prev ? { ...prev, is_favorite: !prev.is_favorite } : prev
       )
     }
   }

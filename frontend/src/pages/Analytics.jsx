@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
+import { useQueries } from "@tanstack/react-query"
 import { Phone, Wallet, TrendingUp, Users } from "lucide-react"
 import {
   ResponsiveContainer,
@@ -52,39 +53,38 @@ function ChartTooltip({ active, payload, label }) {
 
 export default function Analytics() {
   const [period, setPeriod] = useState("30d")
-  const [overview, setOverview] = useState(null)
-  const [timeline, setTimeline] = useState([])
-  const [objections, setObjections] = useState([])
-  const [statusDistribution, setStatusDistribution] = useState([])
-  const [isLoading, setIsLoading] = useState(true)
 
-  useEffect(() => {
-    let cancelled = false
+  const [overviewQuery, timelineQuery, objectionsQuery, statusQuery] = useQueries({
+    queries: [
+      {
+        queryKey: ["analytics", "overview", period],
+        queryFn: () => api.get(`/analytics/overview?period=${period}`),
+        staleTime: 60_000,
+      },
+      {
+        queryKey: ["analytics", "timeline", period],
+        queryFn: () => api.get(`/analytics/calls-timeline?period=${period}`),
+        staleTime: 60_000,
+      },
+      {
+        queryKey: ["analytics", "objections", period],
+        queryFn: () => api.get(`/analytics/top-objections?period=${period}`),
+        staleTime: 60_000,
+      },
+      {
+        queryKey: ["analytics", "status-distribution"],
+        queryFn: () => api.get(`/analytics/status-distribution`),
+        staleTime: 60_000,
+      },
+    ],
+  })
 
-    async function load() {
-      setIsLoading(true)
-      try {
-        const [overviewData, timelineData, objectionsData, statusData] = await Promise.all([
-          api.get(`/analytics/overview?period=${period}`),
-          api.get(`/analytics/calls-timeline?period=${period}`),
-          api.get(`/analytics/top-objections?period=${period}`),
-          api.get(`/analytics/status-distribution`),
-        ])
-        if (cancelled) return
-        setOverview(overviewData)
-        setTimeline(timelineData)
-        setObjections(objectionsData)
-        setStatusDistribution(statusData)
-      } finally {
-        if (!cancelled) setIsLoading(false)
-      }
-    }
-
-    load()
-    return () => {
-      cancelled = true
-    }
-  }, [period])
+  const overview = overviewQuery.data
+  const timeline = timelineQuery.data ?? []
+  const objections = objectionsQuery.data ?? []
+  const statusDistribution = statusQuery.data ?? []
+  const isLoading =
+    overviewQuery.isLoading || timelineQuery.isLoading || objectionsQuery.isLoading || statusQuery.isLoading
 
   const kpiCards = useMemo(
     () => [

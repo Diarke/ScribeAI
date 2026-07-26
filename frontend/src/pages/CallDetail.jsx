@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { useParams } from "react-router-dom"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Loader2, Sparkles } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -30,48 +31,38 @@ const statusLabels = {
 
 export default function CallDetail() {
   const { id } = useParams()
-  const [call, setCall] = useState(null)
-  const [client, setClient] = useState(null)
-  const [isLoading, setIsLoading] = useState(true)
+  const queryClient = useQueryClient()
   const [activeLine, setActiveLine] = useState(null)
 
+  const callQuery = useQuery({
+    queryKey: ["call", id],
+    queryFn: () => api.get(`/calls/${id}`),
+    staleTime: 0,
+  })
+
+  const call = callQuery.data
   const isPolling = call ? call.status === "processing" || call.status === "pending" : false
+
   const { status: polledStatus, errorMessage: polledError } = useCallStatusPolling(id, {
     enabled: isPolling,
   })
 
-  useEffect(() => {
-    let cancelled = false
-
-    async function load() {
-      setIsLoading(true)
-      try {
-        const callData = await api.get(`/calls/${id}`)
-        if (cancelled) return
-        setCall(callData)
-
-        const clientData = await api.get(`/clients/${callData.client_id}`)
-        if (cancelled) return
-        setClient(clientData)
-      } catch {
-        if (!cancelled) setCall(null)
-      } finally {
-        if (!cancelled) setIsLoading(false)
-      }
-    }
-
-    load()
-    return () => {
-      cancelled = true
-    }
-  }, [id])
+  const clientQuery = useQuery({
+    queryKey: ["client", call?.client_id],
+    queryFn: () => api.get(`/clients/${call.client_id}`),
+    staleTime: 30_000,
+    enabled: Boolean(call?.client_id),
+  })
 
   useEffect(() => {
     if (!polledStatus || polledStatus === "processing" || polledStatus === "pending") return
-    api.get(`/calls/${id}`).then(setCall).catch(() => {})
-  }, [polledStatus, id])
+    queryClient.invalidateQueries({ queryKey: ["call", id] })
+    if (call?.client_id) {
+      queryClient.invalidateQueries({ queryKey: ["client", call.client_id] })
+    }
+  }, [polledStatus, id, call?.client_id, queryClient])
 
-  if (isLoading) {
+  if (callQuery.isLoading || clientQuery.isLoading) {
     return (
       <main className="mx-auto flex max-w-3xl flex-col gap-6 px-6 py-8">
         <Skeleton className="h-24 w-full" />
@@ -80,6 +71,8 @@ export default function CallDetail() {
       </main>
     )
   }
+
+  const client = clientQuery.data
 
   if (!call || !client) {
     return (

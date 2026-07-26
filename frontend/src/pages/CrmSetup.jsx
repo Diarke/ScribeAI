@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react"
 import { useNavigate } from "react-router-dom"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import PageHeader from "@/components/PageHeader"
@@ -8,36 +8,23 @@ import { api } from "@/lib/api"
 
 export default function CrmSetup() {
   const navigate = useNavigate()
-  const [connected, setConnected] = useState({})
-  const [isLoading, setIsLoading] = useState(true)
+  const queryClient = useQueryClient()
 
-  useEffect(() => {
-    let cancelled = false
+  const crmStatusQuery = useQuery({
+    queryKey: ["crm", "status"],
+    queryFn: () => api.get("/crm/status"),
+    staleTime: 30_000,
+  })
 
-    api
-      .get("/crm/status")
-      .then((data) => {
-        if (cancelled) return
-        const map = {}
-        data.connections.forEach((connection) => {
-          map[connection.provider] = true
-        })
-        setConnected(map)
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setIsLoading(false)
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [])
+  const connected = {}
+  ;(crmStatusQuery.data?.connections ?? []).forEach((connection) => {
+    connected[connection.provider] = true
+  })
 
   const hasConnected = Object.values(connected).some(Boolean)
 
-  function handleConnect(id) {
-    setConnected((prev) => ({ ...prev, [id]: true }))
+  function handleConnect() {
+    queryClient.invalidateQueries({ queryKey: ["crm", "status"] })
   }
 
   return (
@@ -49,7 +36,7 @@ export default function CrmSetup() {
           Подключите вашу CRM
         </h1>
 
-        {isLoading ? (
+        {crmStatusQuery.isLoading ? (
           <div className="grid gap-6 sm:grid-cols-2">
             <Skeleton className="h-56 w-full" />
             <Skeleton className="h-56 w-full" />

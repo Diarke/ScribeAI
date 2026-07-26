@@ -1,11 +1,10 @@
-import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { KeyRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import PageHeader from "@/components/PageHeader"
-import { getMe } from "@/lib/auth"
+import { useAuth } from "@/lib/AuthContext"
 
 function getInitials(name) {
   if (!name) return "?"
@@ -27,25 +26,7 @@ function ProfileFieldDisplay({ label, value }) {
 }
 
 export default function Profile() {
-  const [user, setUser] = useState(null)
-  const [isLoading, setIsLoading] = useState(true)
-
-  useEffect(() => {
-    let cancelled = false
-
-    getMe()
-      .then((data) => {
-        if (!cancelled) setUser(data)
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setIsLoading(false)
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [])
+  const { user, isLoading } = useAuth()
 
   if (isLoading) {
     return (
