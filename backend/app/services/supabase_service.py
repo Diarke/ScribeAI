@@ -1,3 +1,6 @@
+import logging
+
+import jwt
 from storage3.exceptions import StorageApiError
 from supabase import AsyncClient, acreate_client
 from supabase_auth.errors import AuthApiError
@@ -6,13 +9,47 @@ from supabase_auth.types import Session
 from app.core.config import settings
 from app.core.errors import AppError
 
+logger = logging.getLogger(__name__)
+
 _client: AsyncClient | None = None
 
 
+def _assert_service_role_key(key: str) -> None:
+    """Fails loudly at startup if SUPABASE_SERVICE_ROLE_KEY isn't actually a
+    service_role JWT — e.g. the anon/publishable key or a user access token
+    got pasted in by mistake. Without this, the failure mode is a Storage RLS
+    error deep in a traceback with no indication the wrong key is in play.
+    """
+    try:
+        payload = jwt.decode(key, options={"verify_signature": False})
+    except jwt.InvalidTokenError as exc:
+        raise RuntimeError(
+            "SUPABASE_SERVICE_ROLE_KEY does not decode as a JWT — check the value in .env / Render"
+        ) from exc
+
+    role = payload.get("role")
+    logger.info("Supabase admin client key check: role=%s ref=%s", role, payload.get("ref"))
+
+    if role != "service_role":
+        raise RuntimeError(
+            f"SUPABASE_SERVICE_ROLE_KEY has role={role!r}, expected 'service_role'. "
+            "This is likely the anon/publishable key or a user JWT — Storage/Admin "
+            "calls will fail with RLS errors until the correct service_role key is set."
+        )
+
+
 async def get_supabase_admin() -> AsyncClient:
-    """Lazily-initialized service-role client — full admin privileges, server-side only."""
+    """Lazily-initialized service-role client — full admin privileges, server-side only.
+
+    Must be constructed ONLY from settings.supabase_service_role_key. Never pass a
+    request's Authorization header, a decoded user JWT, or anything derived from
+    get_current_user()/current_user here — that would silently downgrade every
+    call made through this client to the "authenticated" role and break RLS-gated
+    operations like Storage uploads.
+    """
     global _client
     if _client is None:
+        _assert_service_role_key(settings.supabase_service_role_key)
         _client = await acreate_client(settings.supabase_url, settings.supabase_service_role_key)
     return _client
 
