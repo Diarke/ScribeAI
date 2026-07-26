@@ -25,7 +25,7 @@ class Call(UUIDPKMixin, CreatedAtMixin, Base):
         nullable=False,
         index=True,
     )
-    audio_url: Mapped[str] = mapped_column(String(2048), nullable=False)
+    audio_path: Mapped[str] = mapped_column(String(2048), nullable=False)
     status: Mapped[CallStatus] = mapped_column(
         Enum(CallStatus, name="call_status", native_enum=True),
         nullable=False,

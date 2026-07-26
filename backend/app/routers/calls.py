@@ -86,13 +86,13 @@ async def upload_call(
 
     audio_bytes = await audio_file.read()
     storage_path = f"{current_user.id}/{uuid.uuid4()}-{audio_file.filename or 'call.mp3'}"
-    audio_url = await supabase_service.upload_call_recording(
+    audio_path = await supabase_service.upload_call_recording(
         storage_path, audio_bytes, audio_file.content_type
     )
 
     call = Call(
         client_id=client.id,
-        audio_url=audio_url,
+        audio_path=audio_path,
         status=CallStatus.pending,
         call_date=call_date,
         duration_seconds=duration_seconds,
@@ -111,8 +111,10 @@ async def get_call(
     call_id: uuid.UUID,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
-) -> Call:
-    return await _get_owned_call(call_id, current_user, db)
+) -> CallOut:
+    call = await _get_owned_call(call_id, current_user, db)
+    audio_url = await supabase_service.get_call_audio_url(call.audio_path)
+    return CallOut.model_validate(call, from_attributes=True).model_copy(update={"audio_url": audio_url})
 
 
 @router.get("/{call_id}/status", response_model=CallStatusOut)

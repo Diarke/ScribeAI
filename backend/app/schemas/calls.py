@@ -33,7 +33,7 @@ class CallOut(BaseModel):
     status: CallStatus
     call_date: date
     duration_seconds: int | None
-    audio_url: str
+    audio_url: str = ""
     transcript_raw: str | None
     transcript_edited: str | None
     transcript_segments: list[TranscriptSegmentOut] | None

@@ -9,7 +9,7 @@ from app.models.call_analysis import CallAnalysis
 from app.models.client import Client
 from app.models.enums import CallStatus
 from app.models.subscription import Subscription
-from app.services import llm_service, stt_service
+from app.services import llm_service, stt_service, supabase_service
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +33,8 @@ async def process_call(call_id: uuid.UUID) -> None:
         await db.commit()
 
         try:
-            stt_result = await stt_service.transcribe_audio(call.audio_url)
+            audio_url = await supabase_service.get_call_audio_url(call.audio_path)
+            stt_result = await stt_service.transcribe_audio(audio_url)
             raw_text = stt_result["raw_text"]
 
             cleaned_text = await llm_service.clean_transcript(raw_text)

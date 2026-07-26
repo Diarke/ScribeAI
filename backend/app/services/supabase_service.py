@@ -57,7 +57,12 @@ async def sign_out(access_token: str) -> None:
 
 
 async def upload_call_recording(path: str, content: bytes, content_type: str | None) -> str:
-    """Uploads audio bytes to the call-recordings bucket and returns its public URL."""
+    """Uploads audio bytes to the (private) call-recordings bucket and returns its storage path.
+
+    The bucket is private, so no URL is generated here — callers must fetch a
+    fresh signed URL via get_call_audio_url() whenever they actually need to
+    read the file, rather than persisting a URL that will eventually expire.
+    """
     client = await get_supabase_admin()
     bucket = client.storage.from_(settings.supabase_storage_bucket)
     try:
@@ -68,7 +73,18 @@ async def upload_call_recording(path: str, content: bytes, content_type: str | N
         )
     except StorageApiError as exc:
         raise AppError(500, "upload_failed", f"Не удалось загрузить аудиофайл: {exc.message}") from exc
-    return await bucket.get_public_url(path)
+    return path
+
+
+async def get_call_audio_url(path: str) -> str:
+    """Generates a fresh signed URL for a call recording, valid for 1 hour."""
+    client = await get_supabase_admin()
+    bucket = client.storage.from_(settings.supabase_storage_bucket)
+    try:
+        signed = await bucket.create_signed_url(path, 60 * 60)
+    except StorageApiError as exc:
+        raise AppError(500, "signed_url_failed", f"Не удалось получить ссылку на аудиофайл: {exc.message}") from exc
+    return signed["signedURL"]
 
 
 async def delete_call_recording(path: str) -> None:
