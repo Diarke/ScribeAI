@@ -84,6 +84,15 @@ async def sign_in_with_password(email: str, password: str) -> Session:
     return response.session
 
 
+async def refresh_session(refresh_token: str) -> Session:
+    client = await get_supabase_admin()
+    try:
+        response = await client.auth.refresh_session(refresh_token)
+    except AuthApiError as exc:
+        raise AppError(401, "invalid_refresh_token", "Сессия истекла, войдите снова") from exc
+    return response.session
+
+
 async def sign_out(access_token: str) -> None:
     client = await get_supabase_admin()
     try:

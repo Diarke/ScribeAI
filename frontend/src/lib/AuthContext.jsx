@@ -50,9 +50,9 @@ export function AuthProvider({ children }) {
     }
   }, [token, refetchInvites])
 
-  const login = useCallback(async (email, password, { silent } = {}) => {
+  const login = useCallback(async (email, password, { silent, remember = true } = {}) => {
     const session = await api.post("/auth/login", { email, password }, { silent })
-    setSession(session)
+    setSession(session, { remember })
     setToken(session.access_token)
     const me = await api.get("/auth/me")
     setUser(me)
@@ -65,7 +65,7 @@ export function AuthProvider({ children }) {
       { email, password, name, company_name },
       { silent }
     )
-    setSession(session)
+    setSession(session, { remember: true })
     setToken(session.access_token)
     const me = await api.get("/auth/me")
     setUser(me)

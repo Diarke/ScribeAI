@@ -4,6 +4,7 @@ const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000"
 
 const TOKEN_KEY = "scribeai_access_token"
 const REFRESH_KEY = "scribeai_refresh_token"
+const REMEMBER_KEY = "scribeai_remember_me"
 
 const FALLBACK_MESSAGES = {
   network: "Не удалось подключиться к серверу. Проверьте интернет-соединение",
@@ -13,17 +14,31 @@ const FALLBACK_MESSAGES = {
 }
 
 export function getToken() {
-  return localStorage.getItem(TOKEN_KEY)
+  return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY)
 }
 
-export function setSession({ access_token, refresh_token }) {
-  localStorage.setItem(TOKEN_KEY, access_token)
-  if (refresh_token) localStorage.setItem(REFRESH_KEY, refresh_token)
+function getRefreshToken() {
+  return localStorage.getItem(REFRESH_KEY) || sessionStorage.getItem(REFRESH_KEY)
+}
+
+export function setSession({ access_token, refresh_token }, { remember = true } = {}) {
+  const storage = remember ? localStorage : sessionStorage
+  const other = remember ? sessionStorage : localStorage
+
+  other.removeItem(TOKEN_KEY)
+  other.removeItem(REFRESH_KEY)
+
+  storage.setItem(TOKEN_KEY, access_token)
+  if (refresh_token) storage.setItem(REFRESH_KEY, refresh_token)
+  localStorage.setItem(REMEMBER_KEY, remember ? "1" : "0")
 }
 
 export function clearSession() {
   localStorage.removeItem(TOKEN_KEY)
   localStorage.removeItem(REFRESH_KEY)
+  localStorage.removeItem(REMEMBER_KEY)
+  sessionStorage.removeItem(TOKEN_KEY)
+  sessionStorage.removeItem(REFRESH_KEY)
 }
 
 export function isAuthenticated() {
@@ -34,9 +49,63 @@ function fallbackFor(status) {
   return FALLBACK_MESSAGES[status] || FALLBACK_MESSAGES.default
 }
 
+function decodeJwtExpiry(token) {
+  try {
+    const payload = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")))
+    return typeof payload.exp === "number" ? payload.exp * 1000 : null
+  } catch {
+    return null
+  }
+}
+
+const REFRESH_MARGIN_MS = 60_000
+
+let refreshPromise = null
+
+async function refreshAccessToken() {
+  const refreshToken = getRefreshToken()
+  if (!refreshToken) return null
+
+  if (!refreshPromise) {
+    refreshPromise = fetch(`${BASE_URL}/auth/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: refreshToken }),
+    })
+      .then(async (response) => {
+        if (!response.ok) return null
+        return response.json()
+      })
+      .then((session) => {
+        if (!session) return null
+        const remember = localStorage.getItem(REMEMBER_KEY) === "1"
+        setSession(session, { remember })
+        return session.access_token
+      })
+      .catch(() => null)
+      .finally(() => {
+        refreshPromise = null
+      })
+  }
+
+  return refreshPromise
+}
+
+async function ensureFreshToken() {
+  const token = getToken()
+  if (!token) return null
+
+  const expiresAt = decodeJwtExpiry(token)
+  if (expiresAt !== null && expiresAt - Date.now() < REFRESH_MARGIN_MS) {
+    const refreshed = await refreshAccessToken()
+    if (refreshed) return refreshed
+  }
+  return token
+}
+
 async function request(path, { method = "GET", body, isFormData = false, signal, silent = false } = {}) {
   const headers = {}
-  const token = getToken()
+  const token = path === "/auth/refresh" ? null : await ensureFreshToken()
   if (token) headers["Authorization"] = `Bearer ${token}`
   if (!isFormData && body !== undefined) headers["Content-Type"] = "application/json"
 

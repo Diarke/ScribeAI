@@ -11,7 +11,7 @@ from app.core.errors import AppError
 from app.models.enums import BillingPeriod, SubscriptionPlan, SubscriptionStatus, UserRole
 from app.models.subscription import Subscription
 from app.models.user import User
-from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse, UserOut
+from app.schemas.auth import LoginRequest, RefreshRequest, RegisterRequest, TokenResponse, UserOut
 from app.services import supabase_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -71,6 +71,12 @@ async def register(payload: RegisterRequest, db: AsyncSession = Depends(get_db))
 @router.post("/login", response_model=TokenResponse)
 async def login(payload: LoginRequest) -> TokenResponse:
     session = await supabase_service.sign_in_with_password(payload.email, payload.password)
+    return TokenResponse(access_token=session.access_token, refresh_token=session.refresh_token)
+
+
+@router.post("/refresh", response_model=TokenResponse)
+async def refresh(payload: RefreshRequest) -> TokenResponse:
+    session = await supabase_service.refresh_session(payload.refresh_token)
     return TokenResponse(access_token=session.access_token, refresh_token=session.refresh_token)
 
 

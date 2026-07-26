@@ -4,6 +4,7 @@ import { ArrowLeft, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Card,
   CardHeader,
@@ -19,6 +20,7 @@ export default function Login() {
   const { login } = useAuth()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
+  const [rememberMe, setRememberMe] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState(null)
 
@@ -27,7 +29,7 @@ export default function Login() {
     setErrorMessage(null)
     setIsSubmitting(true)
     try {
-      await login(email, password, { silent: true })
+      await login(email, password, { silent: true, remember: rememberMe })
       navigate("/dashboard")
     } catch (error) {
       setErrorMessage(error.message)
@@ -78,6 +80,16 @@ export default function Login() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
               />
+            </div>
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id="remember-me"
+                checked={rememberMe}
+                onCheckedChange={(checked) => setRememberMe(checked === true)}
+              />
+              <Label htmlFor="remember-me" className="cursor-pointer font-normal text-muted-foreground">
+                Запомнить меня
+              </Label>
             </div>
             {errorMessage && (
               <p className="text-sm text-destructive" role="alert">
