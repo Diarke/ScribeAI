@@ -112,24 +112,52 @@ async def sign_out(access_token: str) -> None:
         pass
 
 
+_UPLOAD_RETRY_DELAYS_SECONDS = (0.5, 1.5)
+
+
 async def upload_call_recording(path: str, content: bytes, content_type: str | None) -> str:
     """Uploads audio bytes to the (private) call-recordings bucket and returns its storage path.
 
     The bucket is private, so no URL is generated here — callers must fetch a
     fresh signed URL via get_call_audio_url() whenever they actually need to
     read the file, rather than persisting a URL that will eventually expire.
+
+    Retries a couple of times on RLS-policy-violation errors: these have been
+    observed as a transient Supabase-side issue (PostgREST/Storage schema
+    cache momentarily out of sync right after a fresh deploy/policy change)
+    even though the correct service_role key and policies are in place — a
+    genuine misconfiguration fails every attempt, so retrying costs nothing.
     """
     client = await get_supabase_admin()
     bucket = client.storage.from_(settings.supabase_storage_bucket)
-    try:
-        await bucket.upload(
-            path,
-            content,
-            file_options={"content-type": content_type or "application/octet-stream"},
-        )
-    except StorageApiError as exc:
-        raise AppError(500, "upload_failed", f"Не удалось загрузить аудиофайл: {exc.message}") from exc
-    return path
+
+    last_exc: StorageApiError | None = None
+    attempts = len(_UPLOAD_RETRY_DELAYS_SECONDS) + 1
+    for attempt in range(attempts):
+        try:
+            await bucket.upload(
+                path,
+                content,
+                file_options={"content-type": content_type or "application/octet-stream"},
+            )
+            return path
+        except StorageApiError as exc:
+            last_exc = exc
+            is_rls_error = "row-level security" in exc.message.lower()
+            logger.warning(
+                "upload_call_recording failed for %s (attempt %d/%d, rls=%s): %s",
+                path,
+                attempt + 1,
+                attempts,
+                is_rls_error,
+                exc,
+            )
+            if not is_rls_error:
+                break
+            if attempt < len(_UPLOAD_RETRY_DELAYS_SECONDS):
+                await asyncio.sleep(_UPLOAD_RETRY_DELAYS_SECONDS[attempt])
+
+    raise AppError(500, "upload_failed", f"Не удалось загрузить аудиофайл: {last_exc.message}") from last_exc
 
 
 _NOT_FOUND_RETRY_DELAYS_SECONDS = (0.5, 1, 2, 3, 5)
