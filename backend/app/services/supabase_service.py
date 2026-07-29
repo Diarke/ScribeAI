@@ -1,4 +1,6 @@
+import asyncio
 import logging
+import time
 
 import jwt
 from storage3.exceptions import StorageApiError
@@ -12,6 +14,14 @@ from app.core.errors import AppError
 logger = logging.getLogger(__name__)
 
 _client: AsyncClient | None = None
+
+# In-memory cache of signed URLs, keyed by storage path: {path: (url, created_at)}.
+# The signed URL itself is valid for 1 hour server-side, but we stop reusing our
+# cached copy after 30 minutes so a link never gets close to actually expiring
+# while still in a client's hands.
+_SIGNED_URL_CACHE: dict[str, tuple[str, float]] = {}
+_SIGNED_URL_CACHE_TTL_SECONDS = 30 * 60
+_SIGNED_URL_EXPIRES_IN_SECONDS = 60 * 60
 
 
 def _assert_service_role_key(key: str) -> None:
@@ -123,14 +133,42 @@ async def upload_call_recording(path: str, content: bytes, content_type: str | N
 
 
 async def get_call_audio_url(path: str) -> str:
-    """Generates a fresh signed URL for a call recording, valid for 1 hour."""
+    """Returns a signed URL for a call recording, reusing a cached one if it's
+    still fresh (under 30 minutes old) instead of hitting Supabase Storage on
+    every single card view. Retries the actual API call once on transient
+    failure before giving up.
+    """
+    cached = _SIGNED_URL_CACHE.get(path)
+    if cached is not None:
+        url, created_at = cached
+        if time.monotonic() - created_at < _SIGNED_URL_CACHE_TTL_SECONDS:
+            return url
+
     client = await get_supabase_admin()
     bucket = client.storage.from_(settings.supabase_storage_bucket)
-    try:
-        signed = await bucket.create_signed_url(path, 60 * 60)
-    except StorageApiError as exc:
-        raise AppError(500, "signed_url_failed", f"Не удалось получить ссылку на аудиофайл: {exc.message}") from exc
-    return signed["signedURL"]
+
+    last_exc: StorageApiError | None = None
+    signed = None
+    for attempt in range(2):
+        try:
+            signed = await bucket.create_signed_url(path, _SIGNED_URL_EXPIRES_IN_SECONDS)
+            break
+        except StorageApiError as exc:
+            last_exc = exc
+            logger.warning(
+                "create_signed_url failed for %s (attempt %d/2): %s", path, attempt + 1, exc
+            )
+            if attempt == 0:
+                await asyncio.sleep(0.5)
+
+    if signed is None:
+        raise AppError(
+            500, "signed_url_failed", f"Не удалось получить ссылку на аудиофайл: {last_exc.message}"
+        ) from last_exc
+
+    url = signed["signedURL"]
+    _SIGNED_URL_CACHE[path] = (url, time.monotonic())
+    return url
 
 
 async def delete_call_recording(path: str) -> None:
@@ -141,6 +179,7 @@ async def delete_call_recording(path: str) -> None:
     except StorageApiError:
         # File already gone — deletion is idempotent either way.
         pass
+    _SIGNED_URL_CACHE.pop(path, None)
 
 
 async def upload_attachment(path: str, content: bytes, content_type: str | None) -> str:
