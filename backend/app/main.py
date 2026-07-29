@@ -1,4 +1,5 @@
 import logging
+import sys
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -8,6 +9,15 @@ from fastapi.responses import JSONResponse
 from app.core.config import settings
 from app.core.errors import AppError
 from app.routers import analytics, auth, billing, calls, chat, clients, crm, documents, notes, team
+
+# Render (and most container platforms) only capture stdout/stderr — without an
+# explicit handler here, logger.exception() calls have nowhere reliable to go
+# and 500s become undiagnosable from the platform's log viewer.
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    stream=sys.stdout,
+)
 
 logger = logging.getLogger(__name__)
 
