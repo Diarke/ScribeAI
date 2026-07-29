@@ -132,11 +132,21 @@ async def upload_call_recording(path: str, content: bytes, content_type: str | N
     return path
 
 
+_NOT_FOUND_RETRY_DELAYS_SECONDS = (0.5, 1, 2, 3, 5)
+
+
 async def get_call_audio_url(path: str) -> str:
     """Returns a signed URL for a call recording, reusing a cached one if it's
     still fresh (under 30 minutes old) instead of hitting Supabase Storage on
-    every single card view. Retries the actual API call once on transient
-    failure before giving up.
+    every single card view.
+
+    Right after upload_call_recording() succeeds, Supabase Storage can take a
+    few seconds to make the object visible to create_signed_url() on its CDN
+    (eventual consistency) — a freshly uploaded file intermittently 404s here
+    for a short window, which is exactly what a manager hits if they open the
+    call page immediately after uploading. So "Object not found" gets several
+    retries with growing backoff (up to ~11s total) instead of the single
+    quick retry used for other transient errors.
     """
     cached = _SIGNED_URL_CACHE.get(path)
     if cached is not None:
@@ -149,17 +159,26 @@ async def get_call_audio_url(path: str) -> str:
 
     last_exc: StorageApiError | None = None
     signed = None
-    for attempt in range(2):
+    attempts = len(_NOT_FOUND_RETRY_DELAYS_SECONDS) + 1
+    for attempt in range(attempts):
         try:
             signed = await bucket.create_signed_url(path, _SIGNED_URL_EXPIRES_IN_SECONDS)
             break
         except StorageApiError as exc:
             last_exc = exc
+            is_not_found = "not found" in exc.message.lower()
             logger.warning(
-                "create_signed_url failed for %s (attempt %d/2): %s", path, attempt + 1, exc
+                "create_signed_url failed for %s (attempt %d/%d, not_found=%s): %s",
+                path,
+                attempt + 1,
+                attempts,
+                is_not_found,
+                exc,
             )
-            if attempt == 0:
-                await asyncio.sleep(0.5)
+            if not is_not_found:
+                break
+            if attempt < len(_NOT_FOUND_RETRY_DELAYS_SECONDS):
+                await asyncio.sleep(_NOT_FOUND_RETRY_DELAYS_SECONDS[attempt])
 
     if signed is None:
         raise AppError(
