@@ -14,6 +14,7 @@ import PageHeader from "@/components/PageHeader"
 import { cn } from "@/lib/utils"
 import { api } from "@/lib/api"
 import useCallStatusPolling from "@/hooks/useCallStatusPolling"
+import useCallAudioUrl from "@/hooks/useCallAudioUrl"
 
 const statusVariants = {
   completed: "success",
@@ -46,6 +47,8 @@ export default function CallDetail() {
   const { status: polledStatus, errorMessage: polledError } = useCallStatusPolling(id, {
     enabled: isPolling,
   })
+
+  const { audioUrl, failed: audioFailed } = useCallAudioUrl(id, { enabled: Boolean(call) })
 
   const clientQuery = useQuery({
     queryKey: ["client", call?.client_id],
@@ -116,10 +119,21 @@ export default function CallDetail() {
             {effectiveStatus === "error" && effectiveError && (
               <p className="mb-3 text-sm text-rose-600">{effectiveError}</p>
             )}
-            <audio controls className="w-full">
-              <source src={call.audio_url} type="audio/mpeg" />
-              Ваш браузер не поддерживает аудио.
-            </audio>
+            {audioUrl ? (
+              <audio controls className="w-full">
+                <source src={audioUrl} type="audio/mpeg" />
+                Ваш браузер не поддерживает аудио.
+              </audio>
+            ) : audioFailed ? (
+              <p className="text-sm text-rose-600">
+                Не удалось загрузить аудио. Попробуйте обновить страницу.
+              </p>
+            ) : (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="size-3.5 animate-spin" />
+                Загрузка аудио...
+              </div>
+            )}
           </CardContent>
         </Card>
 

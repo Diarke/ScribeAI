@@ -16,6 +16,7 @@ from app.models.enums import CallStatus
 from app.models.user import User
 from app.schemas.calls import (
     AnalysisUpdateRequest,
+    AudioUrlOut,
     CallOut,
     CallStatusOut,
     CallUploadResponse,
@@ -112,9 +113,31 @@ async def get_call(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> CallOut:
+    """Returns call data without the audio URL — signing it can be slow or
+    transiently unavailable on Supabase's side (see get_call_audio_url), and
+    that shouldn't block the whole page (transcript, analysis, etc.) from
+    loading. Clients fetch the audio URL separately via GET /{call_id}/audio-url.
+    """
+    call = await _get_owned_call(call_id, current_user, db)
+    return call
+
+
+@router.get("/{call_id}/audio-url", response_model=AudioUrlOut)
+async def get_call_audio_url_endpoint(
+    call_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> AudioUrlOut:
+    """Separate, fast-failing endpoint for the signed audio URL.
+
+    Returns 503 audio_not_ready (not 500) when Supabase Storage is in one of
+    its transient "Object not found" windows — intended to be polled by the
+    client every few seconds until it succeeds, rather than having a single
+    request block for however long the outage lasts.
+    """
     call = await _get_owned_call(call_id, current_user, db)
     audio_url = await supabase_service.get_call_audio_url(call.audio_path)
-    return CallOut.model_validate(call, from_attributes=True).model_copy(update={"audio_url": audio_url})
+    return AudioUrlOut(audio_url=audio_url)
 
 
 @router.get("/{call_id}/status", response_model=CallStatusOut)

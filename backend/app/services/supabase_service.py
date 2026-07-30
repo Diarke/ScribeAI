@@ -163,16 +163,18 @@ async def upload_call_recording(path: str, content: bytes, content_type: str | N
 # Confirmed via direct testing (raw httpx call to the Storage REST API,
 # bypassing storage3 entirely, plus re-running storage3's list()/
 # create_signed_url() straight after) that neither storage3 nor our own code
-# is at fault: the exact same path that 404'd repeatedly in production logs
-# signed successfully minutes later through every code path, with no changes
+# is at fault: paths that 404'd repeatedly in production logs signed
+# successfully minutes later through every code path, with no changes
 # deployed in between. This is a transient inconsistency on Supabase's
 # Storage backend (their metadata DB and the service serving list()/sign()
 # briefly disagreeing) — not something a library version or code rewrite can
-# fix. The only correct mitigation is to retry through the outage window
-# rather than fail the request, since a fixed number of retries can't
-# guarantee covering every occurrence — this widens the window based on the
-# ~25s duration actually observed in production.
-_NOT_FOUND_RETRY_DELAYS_SECONDS = (0.5, 1, 2, 3, 5, 8, 8, 8)
+# fix, and observed outage windows have run from seconds up to several
+# minutes, so no fixed retry budget inside a single call can reliably outlast
+# it. Blocking one HTTP request for minutes isn't viable, so this function
+# now fails fast (one quick retry only) and callers are expected to poll
+# get_call_audio_url_status() repeatedly instead of awaiting a single long
+# call — see GET /calls/{id}/audio-url.
+_NOT_FOUND_RETRY_DELAYS_SECONDS = (0.5,)
 
 
 async def get_call_audio_url(path: str) -> str:
@@ -180,13 +182,10 @@ async def get_call_audio_url(path: str) -> str:
     still fresh (under 30 minutes old) instead of hitting Supabase Storage on
     every single card view.
 
-    "Object not found" from create_signed_url() gets retried with growing
-    backoff (up to ~45s total) rather than failing immediately: this has been
-    observed in production as a transient Supabase Storage-side inconsistency
-    (their metadata DB briefly disagreeing with what list()/sign() see) that
-    resolves itself without any code change — see the module-level comment on
-    _NOT_FOUND_RETRY_DELAYS_SECONDS for how this was confirmed. Genuinely
-    missing/deleted files still end up failing after exhausting retries.
+    Raises AppError(503, "audio_not_ready", ...) on "Object not found" after
+    one quick retry — this is a transient Supabase Storage-side inconsistency
+    (see the module comment above), not a permanent failure, so callers
+    should treat 503 here as "try again shortly," not as a hard error.
     """
     cached = _SIGNED_URL_CACHE.get(path)
     if cached is not None:
@@ -199,6 +198,7 @@ async def get_call_audio_url(path: str) -> str:
 
     last_exc: StorageApiError | None = None
     signed = None
+    is_not_found = False
     attempts = len(_NOT_FOUND_RETRY_DELAYS_SECONDS) + 1
     for attempt in range(attempts):
         try:
@@ -221,6 +221,12 @@ async def get_call_audio_url(path: str) -> str:
                 await asyncio.sleep(_NOT_FOUND_RETRY_DELAYS_SECONDS[attempt])
 
     if signed is None:
+        if is_not_found:
+            raise AppError(
+                503,
+                "audio_not_ready",
+                "Аудиофайл временно недоступен, повторите запрос через несколько секунд",
+            ) from last_exc
         raise AppError(
             500, "signed_url_failed", f"Не удалось получить ссылку на аудиофайл: {last_exc.message}"
         ) from last_exc
