@@ -1,6 +1,7 @@
 from uuid import UUID
 
-from fastapi import Depends, Header
+from fastapi import Depends
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -10,19 +11,29 @@ from app.core.errors import AppError
 from app.core.security import decode_access_token
 from app.models.user import User
 
+# Using HTTPBearer (rather than a raw `authorization: str | None = Header(...)`
+# param on every route) gives Swagger UI a proper "Authorize" button — Swagger
+# UI has a known issue where Optional header params don't get sent from /docs,
+# which made every protected endpoint fail when tested there.
+#
+# auto_error=False + our own AppError(401, ...) below (instead of letting
+# HTTPBearer raise its default 403) because the frontend's api client keys
+# its session-expired/redirect-to-login logic specifically off a 401 status.
+security = HTTPBearer(auto_error=False)
+
 
 async def get_current_user(
-    authorization: str | None = Header(default=None),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
     db: AsyncSession = Depends(get_db),
 ) -> User:
     """Verifies the Bearer JWT and loads the matching app User (with team + subscription).
 
     Use as `Depends(get_current_user)` on every protected router.
     """
-    if not authorization or not authorization.lower().startswith("bearer "):
+    if credentials is None:
         raise AppError(401, "unauthorized", "Отсутствует заголовок Authorization: Bearer <token>")
 
-    token = authorization.split(" ", 1)[1].strip()
+    token = credentials.credentials
     payload = decode_access_token(token)
 
     user_id = payload.get("sub")
