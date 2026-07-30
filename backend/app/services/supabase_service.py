@@ -176,6 +176,8 @@ async def get_call_audio_url(path: str) -> str:
     retries with growing backoff (up to ~11s total) instead of the single
     quick retry used for other transient errors.
     """
+    logger.warning("get_call_audio_url called with path=%r (len=%d)", path, len(path))
+
     cached = _SIGNED_URL_CACHE.get(path)
     if cached is not None:
         url, created_at = cached
@@ -184,6 +186,23 @@ async def get_call_audio_url(path: str) -> str:
 
     client = await get_supabase_admin()
     bucket = client.storage.from_(settings.supabase_storage_bucket)
+
+    # TEMPORARY DIAGNOSTIC: list the folder and compare against the expected
+    # filename to see whether the stored path actually matches what Storage
+    # has (encoding mismatch, trailing space, case difference, etc.).
+    folder, _, filename = path.rpartition("/")
+    try:
+        listing = await bucket.list(folder)
+        matching = [f["name"] for f in listing if f["name"] == filename]
+        logger.warning(
+            "Looking for filename=%r in folder=%r, found matches=%r, all_files=%r",
+            filename,
+            folder,
+            matching,
+            [f["name"] for f in listing],
+        )
+    except StorageApiError as exc:
+        logger.warning("Diagnostic bucket.list(%r) failed: %s", folder, exc)
 
     last_exc: StorageApiError | None = None
     signed = None
